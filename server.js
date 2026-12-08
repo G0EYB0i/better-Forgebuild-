@@ -1,9 +1,9 @@
 const express = require("express");
 const http = require("http");
 const path = require("path");
+const fs = require("fs");
 const crypto = require("crypto");
 const { Server } = require("socket.io");
-const { Pool } = require("pg");
 
 const app = express();
 const server = http.createServer(app);
@@ -14,87 +14,23 @@ app.use(express.static(path.join(__dirname, "public")));
 const W = 180, H = 90, TILE = 32;
 const TREE_REGROW_TIME = 60000;
 const BERRY_REGROW_TIME = 45000;
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
+const ACCOUNTS_FILE = path.join(DATA_DIR, "accounts.json");
 
-if (!process.env.DATABASE_URL) {
-  throw new Error("DATABASE_URL is missing. Add your Supabase Session Pooler connection string in Render Environment Variables.");
-}
+fs.mkdirSync(DATA_DIR, { recursive: true });
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-  max: 5,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 10000
-});
+let accounts = {};
+try {
+  accounts = JSON.parse(fs.readFileSync(ACCOUNTS_FILE, "utf8"));
+} catch (_) {}
 
 const sessions = new Map();
 const lastSaveAt = new Map();
 
-async function initializeDatabase() {
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS accounts (
-      username_key TEXT PRIMARY KEY,
-      username TEXT NOT NULL,
-      salt TEXT NOT NULL,
-      password_hash TEXT NOT NULL,
-      player_state JSONB DEFAULT NULL
-    )
-  `);
-
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS auth_sessions (
-      token TEXT PRIMARY KEY,
-      username_key TEXT NOT NULL REFERENCES accounts(username_key) ON DELETE CASCADE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-}
-
-async function createSession(token, key) {
-  await pool.query(
-    "INSERT INTO auth_sessions (token, username_key) VALUES ($1, $2)",
-    [token, key]
-  );
-  sessions.set(token, key);
-}
-
-async function getSessionAccountKey(token) {
-  const cached = sessions.get(token);
-  if (cached) return cached;
-
-  const result = await pool.query(
-    "SELECT username_key FROM auth_sessions WHERE token = $1",
-    [token]
-  );
-  if (!result.rows.length) return null;
-
-  const key = result.rows[0].username_key;
-  sessions.set(token, key);
-  return key;
-}
-
-async function getAccount(key) {
-  const result = await pool.query(
-    "SELECT username_key, username, salt, password_hash, player_state FROM accounts WHERE username_key = $1",
-    [key]
-  );
-  if (!result.rows.length) return null;
-
-  const row = result.rows[0];
-  return {
-    key: row.username_key,
-    username: row.username,
-    salt: row.salt,
-    passwordHash: row.password_hash,
-    state: row.player_state || null
-  };
-}
-
-async function saveAccountState(key, state) {
-  await pool.query(
-    "UPDATE accounts SET player_state = $2::jsonb WHERE username_key = $1",
-    [key, JSON.stringify(state)]
-  );
+function saveAccounts() {
+  const tmp = ACCOUNTS_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(accounts));
+  fs.renameSync(tmp, ACCOUNTS_FILE);
 }
 
 function cleanName(value) {
@@ -113,76 +49,71 @@ function validCredentials(username, password) {
     password.length <= 128;
 }
 
-app.post("/api/register", async (req, res) => {
-  try {
-    const { username, password } = req.body || {};
+app.post("/api/register", (req, res) => {
+  const { username, password } = req.body || {};
 
-    if (!validCredentials(username, password)) {
-      return res.status(400).json({
-        error: "Use a 3–16 character username (letters, numbers, underscores) and a password of at least 8 characters."
-      });
-    }
-
-    const key = username.toLowerCase();
-    const salt = crypto.randomBytes(16).toString("hex");
-    const token = crypto.randomBytes(32).toString("hex");
-    const displayName = cleanName(username);
-    const hash = passwordHash(password, salt);
-
-    const inserted = await pool.query(
-      `INSERT INTO accounts (username_key, username, salt, password_hash, player_state)
-       VALUES ($1, $2, $3, $4, NULL)
-       ON CONFLICT (username_key) DO NOTHING
-       RETURNING username`,
-      [key, displayName, salt, hash]
-    );
-
-    if (!inserted.rowCount) {
-      return res.status(409).json({ error: "That username is already taken." });
-    }
-
-    await createSession(token, key);
-    return res.json({ token, username: displayName, state: null });
-  } catch (error) {
-    console.error("Registration error:", error);
-    return res.status(500).json({ error: "Could not create your account. Please try again." });
+  if (!validCredentials(username, password)) {
+    return res.status(400).json({
+      error: "Use a 3–16 character username (letters, numbers, underscores) and a password of at least 8 characters."
+    });
   }
+
+  const key = username.toLowerCase();
+
+  if (accounts[key]) {
+    return res.status(409).json({ error: "That username is already taken." });
+  }
+
+  const salt = crypto.randomBytes(16).toString("hex");
+
+  accounts[key] = {
+    username: cleanName(username),
+    salt,
+    passwordHash: passwordHash(password, salt),
+    state: null
+  };
+
+  saveAccounts();
+
+  const token = crypto.randomBytes(32).toString("hex");
+  sessions.set(token, key);
+
+  res.json({
+    token,
+    username: accounts[key].username,
+    state: accounts[key].state
+  });
 });
 
-app.post("/api/login", async (req, res) => {
-  try {
-    const { username, password } = req.body || {};
+app.post("/api/login", (req, res) => {
+  const { username, password } = req.body || {};
 
-    if (typeof username !== "string" || typeof password !== "string") {
-      return res.status(400).json({ error: "Enter your username and password." });
-    }
-
-    const key = username.toLowerCase();
-    const account = await getAccount(key);
-
-    if (!account) {
-      return res.status(401).json({ error: "Username or password is incorrect." });
-    }
-
-    const actual = Buffer.from(passwordHash(password, account.salt), "hex");
-    const expected = Buffer.from(account.passwordHash, "hex");
-
-    if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) {
-      return res.status(401).json({ error: "Username or password is incorrect." });
-    }
-
-    const token = crypto.randomBytes(32).toString("hex");
-    await createSession(token, key);
-
-    return res.json({
-      token,
-      username: account.username,
-      state: account.state || null
-    });
-  } catch (error) {
-    console.error("Login error:", error);
-    return res.status(500).json({ error: "Could not log in. Please try again." });
+  if (typeof username !== "string" || typeof password !== "string") {
+    return res.status(400).json({ error: "Enter your username and password." });
   }
+
+  const key = username.toLowerCase();
+  const account = accounts[key];
+
+  if (!account) {
+    return res.status(401).json({ error: "Username or password is incorrect." });
+  }
+
+  const actual = Buffer.from(passwordHash(password, account.salt), "hex");
+  const expected = Buffer.from(account.passwordHash, "hex");
+
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) {
+    return res.status(401).json({ error: "Username or password is incorrect." });
+  }
+
+  const token = crypto.randomBytes(32).toString("hex");
+  sessions.set(token, key);
+
+  res.json({
+    token,
+    username: account.username,
+    state: account.state || null
+  });
 });
 
 function generateWorld() {
@@ -389,43 +320,23 @@ function scheduleBerryRegrowth(bush) {
     io.emit("berryBushUpdate", current);
   }, BERRY_REGROW_TIME);
 }
+
 io.on("connection", socket => {
-  socket.on("join", async payload => {
+  socket.on("join", payload => {
     if (players[socket.id]) return;
 
     const token = payload && typeof payload === "object"
       ? payload.token
       : "";
 
-    let key;
-    try {
-      key = await getSessionAccountKey(token);
-    } catch (error) {
-      console.error("Session lookup error:", error);
-      socket.emit("auth:error", "Could not verify your login. Please reconnect.");
-      return;
-    }
+    const key = sessions.get(token);
 
-    if (!key) {
+    if (!key || !accounts[key]) {
       socket.emit("auth:error", "Please log in again.");
       return;
     }
 
-    let account;
-    try {
-      account = await getAccount(key);
-    } catch (error) {
-      console.error("Account load error:", error);
-      socket.emit("auth:error", "Could not load your account. Please reconnect.");
-      return;
-    }
-
-    if (!account) {
-      sessions.delete(token);
-      socket.emit("auth:error", "Please log in again.");
-      return;
-    }
-
+    const account = accounts[key];
     const saved = account.state || {};
     const look = cleanLook(payload.look || saved.look || {});
 
@@ -658,7 +569,8 @@ io.on("connection", socket => {
       value: null
     });
   });
-    socket.on("place", p => {
+
+  socket.on("place", p => {
     const me = players[socket.id];
 
     const reply = (ok, reason = "") => {
@@ -783,10 +695,10 @@ io.on("connection", socket => {
     reply(true);
   });
 
-  socket.on("account:save", async state => {
+  socket.on("account:save", state => {
     const key = socket.accountKey;
 
-    if (!key || !state || typeof state !== "object") {
+    if (!key || !accounts[key] || !state || typeof state !== "object") {
       return;
     }
 
@@ -840,36 +752,30 @@ io.on("connection", socket => {
         : 1
     };
 
-    try {
-      await saveAccountState(key, safe);
-    } catch (error) {
-      console.error("Account save error:", error);
-    }
+    accounts[key].state = safe;
+    saveAccounts();
   });
 
-  socket.on("disconnect", async () => {
+  socket.on("disconnect", () => {
     const me = players[socket.id];
     if (!me) return;
 
     const key = socket.accountKey;
 
-    if (key) {
-      try {
-        const account = await getAccount(key);
-        const saved = account?.state || {
+    if (key && accounts[key]) {
+      if (!accounts[key].state) {
+        accounts[key].state = {
           inventorySlots: [],
           hotbar: [],
           gear: {}
         };
-
-        saved.x = me.x;
-        saved.y = me.y;
-        saved.look = me.look;
-
-        await saveAccountState(key, saved);
-      } catch (error) {
-        console.error("Disconnect save error:", error);
       }
+
+      accounts[key].state.x = me.x;
+      accounts[key].state.y = me.y;
+      accounts[key].state.look = me.look;
+
+      saveAccounts();
     }
 
     delete players[socket.id];
@@ -888,14 +794,8 @@ app.get("/health", (_req, res) => {
 
 const PORT = process.env.PORT || 3000;
 
-initializeDatabase()
-  .then(() => {
-    server.listen(PORT, "0.0.0.0", () => {
-      console.log(`Forgebuild server listening on port ${PORT}`);
-      console.log("Supabase account database connected.");
-    });
-  })
-  .catch(error => {
-    console.error("Could not connect to Supabase:", error);
-    process.exit(1);
-  });
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Forgebuild server listening on port ${PORT}`);
+});
+
+
