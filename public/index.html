@@ -198,7 +198,7 @@ const socket=io();
 const canvas=document.querySelector("#game");
 const ctx=canvas.getContext("2d");
 
-const TILE=32,W=180,H=90;
+const TILE=32,W=180,H=145;
 const PLAYER_W=24,PLAYER_H=30;
 const MAX_STACK=64;
 
@@ -260,11 +260,11 @@ const recipes=[
 ["wood_shovel","Wooden shovel",{plank:1,sticks:2},1,"basic"],
 ["wood_hoe","Wooden hoe",{plank:2,sticks:2},1,"basic"],
 ["wood_axe","Wooden axe",{plank:3,sticks:2},1,"basic"],
-["stone_pick","Stone pickaxe",{wood:2,stone:8},1,"basic"],
-["copper_pick","Copper pickaxe",{copper_ingot:3,wood:2},1,"table"],
-["iron_pick","Iron pickaxe",{copper_ingot:3,wood:2},1,"table"],
-["diamond_pick","Diamond pickaxe",{diamond:3,wood:2},1,"table"],
-["emerald_pick","Emerald pickaxe",{emerald:3,diamond:1,wood:2},1,"table"],
+["stone_pick","Stone pickaxe",{stone:3,sticks:2},1,"basic"],
+["copper_pick","Copper pickaxe",{copper_ingot:3,sticks:2},1,"table"],
+["iron_pick","Iron pickaxe",{iron_ingot:3,sticks:2},1,"table"],
+["diamond_pick","Diamond pickaxe",{diamond:3,sticks:2},1,"table"],
+["emerald_pick","Emerald pickaxe",{emerald:3,diamond:1,sticks:2},1,"table"],
 ["smelter","Smelter",{stone:12,wood:4,coal:4},1,"table"],
 ["copper_ingot","Copper ingot",{copper_ore:1,coal:1},1,"smelter"],
 ["iron_ingot","Iron ingot",{iron_ore:1,coal:1},1,"smelter"],
@@ -503,10 +503,10 @@ if(slots)slots[Number(index)]=value;
 
 function validGear(item,slot){
 if(!item)return true;
-if(slot==="helmet")return item==="wood_helmet";
-if(slot==="chest")return item==="wood_chest";
-if(slot==="legs")return item==="wood_legs";
-if(slot==="boots")return item==="wood_boots";
+if(slot==="helmet")return /^(wood|iron|gold|diamond|emerald)_helmet$/.test(item);
+if(slot==="chest")return /^(wood|iron|gold|diamond|emerald)_chest$/.test(item);
+if(slot==="legs")return /^(wood|iron|gold|diamond|emerald)_legs$/.test(item);
+if(slot==="boots")return /^(wood|iron|gold|diamond|emerald)_boots$/.test(item);
 return false;
 }
 
