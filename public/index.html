@@ -1277,7 +1277,7 @@ const tile=world[t.y]?.[t.x];
 if(tile){
 const tool=hotbar[selected]?.item;
 const tiers={wood_pick:1,stone_pick:2,copper_pick:3,iron_pick:4,diamond_pick:5,emerald_pick:6};
-const required=({3:1,4:1,10:1,11:4,12:4,13:4,14:5,15:5,18:6})[tile]||0;
+const required=({3:1,4:2,10:1,11:2,12:4,13:4,14:5,15:5,18:6})[tile]||0;
 if(required>(tiers[tool]||0)){notify(tile===18?"Only an Emerald Pickaxe can break this crystal.":"You need a stronger pickaxe for this ore.");return;}
 if(tile===16||tile===17){notify("That material cannot be mined.");return;}
 startMining(t,tile);
