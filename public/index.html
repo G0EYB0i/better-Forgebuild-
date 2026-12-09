@@ -17,6 +17,8 @@ body{margin:0;background:#101827;color:#e8f0ff;font:14px system-ui;overflow:hidd
 #tableCraft{left:50%;top:50%;transform:translate(-50%,-50%);width:min(820px,96vw);max-height:90vh;overflow:auto;display:none;z-index:4}
 .table-workspace{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(260px,.8fr);gap:20px;align-items:start}
 .table-inventory{display:grid;grid-template-columns:repeat(9,minmax(24px,1fr));gap:4px}
+.table-gear{display:grid;grid-template-columns:repeat(4,minmax(36px,1fr));gap:5px;max-width:280px}
+.table-gear .armor-slot{font-size:20px;min-width:0}
 .table-inventory .inv-slot{font-size:clamp(15px,2.5vw,23px)}
 .table-crafting-area{background:#0c1626aa;border:1px solid #435773;border-radius:8px;padding:10px}
 .mining-bar{position:absolute;left:2px;right:2px;bottom:2px;height:5px;background:#111;border-radius:4px;overflow:hidden}
@@ -166,6 +168,8 @@ h2,h3{margin:4px 0 10px}
 <p class="muted">Your inventory is on the left. Move materials into the 3×3 crafting grid on the right.</p>
 <div class="table-workspace">
   <div>
+    <div class="section-title">Equipped armor</div>
+    <div id="tableGear" class="table-gear"></div>
     <div class="section-title">Your inventory</div>
     <div id="tableInventoryGrid" class="table-inventory"></div>
   </div>
@@ -215,6 +219,9 @@ let authToken=null, accountState=null;
 let worldEntered=false;
 let appearance={shirt:"#3b82f6",pants:"#34445f",skin:"#d9a078",hair:"#49301f"};
 let remoteTargets=Object.create(null);
+let animals=[];
+let swingUntil=0;
+let lastAttackAt=0;
 const pendingPickups=new Set();
 const pendingPlacements=new Map();
 const pendingBerryHarvests=new Set();
@@ -237,7 +244,7 @@ crystal:["💎","Sky crystal"],star_shard:["✨","Star shard"],leather:["🟤","
 wood_sword:["🗡️","Wooden sword"],wood_pick:["⛏️","Wooden pickaxe"],wood_shovel:["🪏","Wooden shovel"],wood_hoe:["🔨","Wooden hoe"],wood_axe:["🪓","Wooden axe"],
 stone_pick:["⛏️","Stone pickaxe"],copper_sword:["🗡️","Copper sword"],
 grappling_hook:["🪝","Grappling hook"],glider:["🪂","Cloud glider"],
-wood_helmet:["🪖","Wood helmet"],copper_chest:["🦺","Copper chestplate"],wood_legs:["🩳","Wood leggings"],swift_boots:["🥾","Swift boots"],
+wood_helmet:["🪖","Wood helmet"],wood_chest:["🦺","Wood chestplate"],wood_legs:["🩳","Wood leggings"],wood_boots:["🥾","Wood boots"],
 lantern:["🏮","Glow lantern"],campfire:["🔥","Campfire"],build_table:["🛠️","Build Table"],workbench:["🛠️","Workbench"],
 wall:["🧱","Wall"],platform:["🪵","Platform"],healing_potion:["🧪","Healing tonic"],storm_bow:["🏹","Storm bow"],wind_totem:["🌪️","Wind totem"],void_blink:["🌀","Void blink"]
 };
@@ -256,10 +263,6 @@ const recipes=[
 ["copper_sword","Copper sword",{copper_ingot:4,wood:2},1,"table"],
 ["grappling_hook","Grappling hook",{iron_ingot:2,rope:4},1,"table"],
 ["glider","Cloud glider",{fiber:8,rope:3,wood:4,crystal:1},1,"table"],
-["wood_helmet","Wood helmet",{wood:8,fiber:3},1,"table"],
-["copper_chest","Copper chestplate",{copper_ingot:8,leather:3},1,"table"],
-["wood_legs","Wood leggings",{wood:7,fiber:3},1,"table"],
-["swift_boots","Swift boots",{leather:5,fiber:4},1,"table"],
 ["lantern","Glow lantern",{copper_ingot:2,crystal:1},1,"table"],
 ["campfire","Campfire",{wood:6,stone:4},1,"table"],
 ["healing_potion","Healing tonic",{gel:2,crystal:1},1,"table"],
@@ -415,7 +418,7 @@ hotbar.map((s,i)=>`<div class="slot ${i===selected?"sel":""}" data-hot="${i}">${
 
 document.querySelector("#gear").innerHTML=
 Object.entries(gear).map(([slot,item])=>
-`<div class="armor-slot" data-area="gear" data-index="${slot}" title="${slot}">${item?itemIcon(item):"＋"}</div>`
+`<div class="armor-slot" data-area="gear" data-index="${slot}" title="${slot}">${item?itemIcon(item):"＋"}<span class="slot-label">${slot}</span></div>`
 ).join("");
 
 document.querySelector("#craftGrid").innerHTML=
@@ -440,7 +443,10 @@ const requirement=needsTable?"Requires nearby Build Table":Object.entries(cost).
 return `<div class="line"><span>${itemIcon(id)} ${name}<br><small class="muted">${requirement}</small></span><button ${ready?"":"disabled"} onclick="craftItem('${id}')">Make</button></div>`;
 }).join("");
 
-document.querySelector("#tableInventoryGrid").innerHTML=inventorySlots.map((stack,i)=>slotHTML("inventory",i,stack)).join("");
+document.querySelector("#tableGear").innerHTML=Object.entries(gear).map(([slot,item])=>
+  `<div class="armor-slot" data-area="gear" data-index="${slot}" title="${slot}">${item?itemIcon(item):"＋"}<span class="slot-label">${slot}</span></div>`
+).join("");
+document.querySelector("#tableInventoryGrid").innerHTML=[...inventorySlots.map((stack,i)=>slotHTML("inventory",i,stack)),...hotbar.map((stack,i)=>slotHTML("hotbar",i,stack,String(i+1)))].join("");
 document.querySelector("#tableCraftGrid").innerHTML=tableCraftSlots.map((stack,i)=>slotHTML("tableCraft",i,stack)).join("");
 const tableRecipe=getTableCraftRecipe();
 const tableOutput=document.querySelector("#tableCraftOutput");
@@ -475,6 +481,7 @@ return getSlots(area)?.[Number(index)]||null;
 function setSlot(area,index,value){
 if(area==="gear"){
 gear[index]=value?.item||null;
+if(me)me.gear={...gear};
 return;
 }
 const slots=getSlots(area);
@@ -483,10 +490,10 @@ if(slots)slots[Number(index)]=value;
 
 function validGear(item,slot){
 if(!item)return true;
-if(slot==="helmet")return item.includes("helmet");
-if(slot==="chest")return item.includes("chest");
-if(slot==="legs")return item.includes("legs");
-if(slot==="boots")return item.includes("boots");
+if(slot==="helmet")return item==="wood_helmet";
+if(slot==="chest")return item==="wood_chest";
+if(slot==="legs")return item==="wood_legs";
+if(slot==="boots")return item==="wood_boots";
 return false;
 }
 
@@ -568,33 +575,39 @@ function moveStack(fromArea,fromIndex,toArea,toIndex){
 }
 
 function getTableCraftRecipe(){
-for(let col=0;col<3;col++){
-  for(let row=0;row<2;row++){
-    const a=tableCraftSlots[row*3+col],b=tableCraftSlots[(row+1)*3+col];
-    if(a?.item==="plank"&&a.count>0&&b?.item==="plank"&&b.count>0) return ["sticks","Sticks",{plank:2},4,"table","vertical-sticks"];
+  const patterns=[
+    {id:"wood_helmet",name:"Wood helmet",amount:1,pattern:["PPP","P.P","..."]},
+    {id:"wood_chest",name:"Wood chestplate",amount:1,pattern:["P.P","PPP","PPP"]},
+    {id:"wood_legs",name:"Wood leggings",amount:1,pattern:["PPP","P.P","P.P"]},
+    {id:"wood_boots",name:"Wood boots",amount:1,pattern:["P.P","P.P","..."]}
+  ];
+  const grid=tableCraftSlots.map(s=>s?.item==="plank"&&s.count>0?"P":".");
+  for(const recipe of patterns){
+    for(let oy=0;oy<=3-recipe.pattern.length;oy++)for(let ox=0;ox<=3-recipe.pattern[0].length;ox++){
+      let ok=true,used=[];
+      for(let y=0;y<3;y++)for(let x=0;x<3;x++){
+        const ch=(y>=oy&&y<oy+3)?recipe.pattern[y-oy][x-ox]||".":".";
+        const actual=grid[y*3+x];
+        if(ch==="P"){if(actual!=="P")ok=false;else used.push(y*3+x);}
+        else if(actual==="P")ok=false;
+      }
+      if(ok)return [recipe.id,recipe.name,{plank:used.length},recipe.amount,"table","shaped",used];
+    }
   }
-}
-const available={};
-for(const stack of tableCraftSlots){if(stack)available[stack.item]=(available[stack.item]||0)+stack.count;}
-return recipes.find(([id,name,cost,n,level])=>level==="table"&&Object.entries(cost).every(([item,amount])=>(available[item]||0)>=amount))||null;
+  for(let col=0;col<3;col++)for(let row=0;row<2;row++){
+    const a=row*3+col,b=(row+1)*3+col;
+    if(tableCraftSlots[a]?.item==="plank"&&tableCraftSlots[b]?.item==="plank")return ["sticks","Sticks",{plank:2},4,"table","vertical-sticks",[a,b]];
+  }
+  return null;
 }
 function collectTableCraft(){
   const recipe=getTableCraftRecipe();if(!recipe)return;
   const [id,name,cost,amount,level,kind]=recipe;
   if(!canFitItem(id,amount)){notify("Inventory full! Make room before crafting.");return;}
-  if(kind==="vertical-sticks"){
-    let consumed=false;
-    for(let col=0;col<3&&!consumed;col++){
-      for(let row=0;row<2&&!consumed;row++){
-        const a=row*3+col,b=(row+1)*3+col;
-        if(tableCraftSlots[a]?.item==="plank"&&tableCraftSlots[b]?.item==="plank"){
-          for(const index of [a,b]){
-            tableCraftSlots[index].count--;
-            if(tableCraftSlots[index].count<=0)tableCraftSlots[index]=null;
-          }
-          consumed=true;
-        }
-      }
+  if(kind==="vertical-sticks"||kind==="shaped"){
+    for(const index of recipe[6]||[]){
+      const stack=tableCraftSlots[index];
+      if(stack){stack.count--;if(stack.count<=0)tableCraftSlots[index]=null;}
     }
   }else{
     for(const [item,needed] of Object.entries(cost)){
@@ -791,6 +804,7 @@ setupSlotEvents(document.querySelector("#gear"));
 setupSlotEvents(document.querySelector("#craftGrid"));
 setupSlotEvents(document.querySelector("#tableCraftGrid"));
 setupSlotEvents(document.querySelector("#tableInventoryGrid"));
+setupSlotEvents(document.querySelector("#tableGear"));
 document.querySelector("#tableCraftOutput").onclick=collectTableCraft;
 document.querySelector("#closeTableCraft").onclick=()=>document.querySelector("#tableCraft").style.display="none";
 document.querySelector("#craftOutput").onclick=collectBuildTable;
@@ -896,6 +910,7 @@ drops=d.drops||[];
 structures=d.structures||{};
 trees=d.trees||[];
 berryBushes=d.berryBushes||[];
+animals=d.animals||[];
 me=players[myId];
 if(!me){notify("Player data was not received");return;}
 accountState=d.savedState||accountState||{};
@@ -921,6 +936,12 @@ notify("Welcome to Forgebuild. Your adventure starts with nothing.");
 });
 
 socket.on("playerJoin",p=>players[p.id]=p);
+socket.on("animalUpdate",a=>{if(!a)return;const i=animals.findIndex(x=>x.id===a.id);if(i<0)animals.push(a);else animals[i]=a;});
+socket.on("animalRemove",id=>animals=animals.filter(a=>a.id!==id));
+socket.on("playerHealth",d=>{if(d?.id===myId){hp=Math.max(0,d.hp);document.querySelector("#hp").textContent=hp;}else if(players[d?.id])players[d.id].hp=d.hp;});
+socket.on("attackResult",result=>{
+  if(result?.hit)notify("Sword hit!");
+});
 socket.on("playerMove",p=>{
 if(!p||p.id===myId)return;
 const old=players[p.id];
@@ -1022,7 +1043,7 @@ mouse.y=e.clientY;
 
 canvas.addEventListener("mousedown",e=>{
 if(!me)return;
-if(e.button===0)mineOrUse();
+if(e.button===0){if(["wood_sword","copper_sword"].includes(hotbar[selected]?.item))attackTarget();else mineOrUse();}
 if(e.button===2)placeTile();
 });
 addEventListener("mouseup",e=>{if(e.button===0)stopMining();});
@@ -1165,6 +1186,15 @@ function requestPlacement(eventName,payload,item){
   socket.emit(eventName,{...payload,requestId});
 }
 
+function attackTarget(){
+  if(!me||!socket.connected)return;
+  const now=performance.now();if(now-lastAttackAt<420)return;
+  lastAttackAt=now;swingUntil=now+220;
+  const wx=mouse.x+camera.x,wy=mouse.y+camera.y;
+  socket.emit("hotbar:sync",hotbar);
+  socket.emit("attack",{x:wx,y:wy,facing,slot:selected});
+}
+
 function mineOrUse(){
 if(!me)return;
 const wx=mouse.x+camera.x,wy=mouse.y+camera.y;
@@ -1214,9 +1244,10 @@ const item=stack?.item;
 if(item==="berries"&&stack.count){
 stack.count--;
 if(stack.count<=0)hotbar[selected]=null;
+const healed=Math.min(8,100-hp);
 hp=Math.min(100,hp+8);
 document.querySelector("#hp").textContent=hp;
-notify("You ate berries and restored 8 health.");
+notify(healed>0?`You ate berries and restored ${healed} health.`:"Your health is already full.");
 renderUI();
 return;
 }
@@ -1469,6 +1500,13 @@ if(s.kind==="build_table"){
 }
 }
 
+for(const a of animals){
+ const ax=a.x-camera.x,ay=a.y-camera.y;
+ ctx.fillStyle="#b98a58";ctx.fillRect(ax-9,ay-7,19,13);ctx.fillRect(ax-6,ay-12,12,8);
+ ctx.fillStyle="#4b3325";ctx.fillRect(ax-7,ay-14,4,5);ctx.fillRect(ax+3,ay-14,4,5);
+ ctx.fillStyle="#172033";ctx.fillRect(ax+3,ay-9,2,2);
+}
+
 for(const d of drops){
 if(d.item==="build_table"){drawBuildTable(d.x-camera.x-10,d.y-camera.y-10);}
 else{ctx.font="17px sans-serif";ctx.fillText(itemIcon(d.item),d.x-camera.x,d.y-camera.y);}
@@ -1496,11 +1534,16 @@ ctx.fillStyle=hair;ctx.fillRect(px+4,py,16,7);ctx.fillRect(px+3,py+4,3,8);
 ctx.fillStyle=skin;ctx.fillRect(px+4,py+6,16,10);
 ctx.fillStyle="#172033";ctx.fillRect(px+8,py+10,2,2);ctx.fillRect(px+15,py+10,2,2);
 ctx.fillStyle=shirt;ctx.fillRect(px+2,py+16,20,9);ctx.fillRect(px,py+17,4,9);ctx.fillRect(px+20,py+17,4,9);
+const pg=p.gear||{};
+if(pg.chest==="wood_chest"){ctx.fillStyle="#986333";ctx.fillRect(px+2,py+15,20,11);ctx.fillStyle="#c18a50";ctx.fillRect(px+4,py+17,16,2);}
+if(pg.helmet==="wood_helmet"){ctx.fillStyle="#986333";ctx.fillRect(px+2,py-2,20,8);ctx.fillRect(px+1,py+3,22,3);ctx.fillStyle="#c18a50";ctx.fillRect(px+5,py-1,14,2);}
 ctx.fillStyle=pants;ctx.fillRect(px+4,py+25,7,4);ctx.fillRect(px+13,py+25,7,4);
 ctx.fillStyle="#30251e";ctx.fillRect(px+3,py+28,8,2);ctx.fillRect(px+13,py+28,8,2);
+if(pg.legs==="wood_legs"){ctx.fillStyle="#986333";ctx.fillRect(px+4,py+24,7,6);ctx.fillRect(px+13,py+24,7,6);ctx.fillStyle="#c18a50";ctx.fillRect(px+5,py+25,2,3);ctx.fillRect(px+14,py+25,2,3);}
+if(pg.boots==="wood_boots"){ctx.fillStyle="#6b4326";ctx.fillRect(px+2,py+28,10,3);ctx.fillRect(px+12,py+28,10,3);ctx.fillStyle="#c18a50";ctx.fillRect(px+4,py+28,4,1);ctx.fillRect(px+14,py+28,4,1);}
 const isLocal=p.id===myId;
 const held=isLocal?hotbar[selected]?.item:null;
-if(held){ctx.font="15px sans-serif";ctx.textAlign="center";ctx.fillText(items[held]?.[0]||"📦",px+((p.facing??facing)>0?27:-3),py+22);}
+if(held){ctx.font="15px sans-serif";ctx.textAlign="center";const attackPose=isLocal&&performance.now()<swingUntil;ctx.save();if(attackPose){ctx.translate(px+12,py+19);ctx.rotate((p.facing??facing)>0?-0.9:0.9);ctx.fillText(items[held]?.[0]||"📦",(p.facing??facing)*17,0);}else ctx.fillText(items[held]?.[0]||"📦",px+((p.facing??facing)>0?27:-3),py+22);ctx.restore();}
 ctx.fillStyle="#102033";ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText(p.name||"Explorer",px+12,py-7);
 }
 
@@ -1574,6 +1617,13 @@ const incomingFallSpeed=me.vy;
 movePlayer(me.vx*dt,me.vy*dt);
 if(me.onGround&&incomingFallSpeed>560){
   takeDamage(Math.ceil((incomingFallSpeed-560)/24)+4);
+}
+
+for(const a of animals){
+ const ax=a.x-camera.x,ay=a.y-camera.y;
+ ctx.fillStyle="#b98a58";ctx.fillRect(ax-9,ay-7,19,13);ctx.fillRect(ax-6,ay-12,12,8);
+ ctx.fillStyle="#4b3325";ctx.fillRect(ax-7,ay-14,4,5);ctx.fillRect(ax+3,ay-14,4,5);
+ ctx.fillStyle="#172033";ctx.fillRect(ax+3,ay-9,2,2);
 }
 
 for(const d of drops){
