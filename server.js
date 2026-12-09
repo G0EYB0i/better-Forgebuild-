@@ -1,4 +1,3 @@
-
 const express = require("express");
 const http = require("http");
 const path = require("path");
@@ -29,437 +28,151 @@ function saveAccounts() {
   fs.writeFileSync(tmp, JSON.stringify(accounts));
   fs.renameSync(tmp, ACCOUNTS_FILE);
 }
-
-function cleanName(value) {
-  return String(value || "").trim().slice(0, 16);
-}
-
-function passwordHash(password, salt) {
-  return crypto.scryptSync(password, salt, 64).toString("hex");
-}
-
+function cleanName(value) { return String(value || "").trim().slice(0, 16); }
+function passwordHash(password, salt) { return crypto.scryptSync(password, salt, 64).toString("hex"); }
 function validCredentials(username, password) {
-  return typeof username === "string" &&
-    /^[a-zA-Z0-9_]{3,16}$/.test(username) &&
-    typeof password === "string" &&
-    password.length >= 8 &&
-    password.length <= 128;
+  return typeof username === "string" && /^[a-zA-Z0-9_]{3,16}$/.test(username) &&
+    typeof password === "string" && password.length >= 8 && password.length <= 128;
 }
 
 app.post("/api/register", (req, res) => {
   const { username, password } = req.body || {};
-
-  if (!validCredentials(username, password)) {
-    return res.status(400).json({
-      error: "Use a 3–16 character username and a password of at least 8 characters."
-    });
-  }
-
+  if (!validCredentials(username, password)) return res.status(400).json({ error: "Use a 3–16 character username (letters, numbers, underscores) and a password of at least 8 characters." });
   const key = username.toLowerCase();
-
-  if (accounts[key]) {
-    return res.status(409).json({ error: "That username is already taken." });
-  }
-
+  if (accounts[key]) return res.status(409).json({ error: "That username is already taken." });
   const salt = crypto.randomBytes(16).toString("hex");
-
-  accounts[key] = {
-    username: cleanName(username),
-    salt,
-    passwordHash: passwordHash(password, salt),
-    state: null
-  };
-
+  accounts[key] = { username: cleanName(username), salt, passwordHash: passwordHash(password, salt), state: null };
   saveAccounts();
-
   const token = crypto.randomBytes(32).toString("hex");
   sessions.set(token, key);
-
-  res.json({
-    token,
-    username: accounts[key].username,
-    state: accounts[key].state
-  });
+  res.json({ token, username: accounts[key].username, state: accounts[key].state });
 });
 
 app.post("/api/login", (req, res) => {
   const { username, password } = req.body || {};
-
-  if (typeof username !== "string" || typeof password !== "string") {
-    return res.status(400).json({ error: "Enter your username and password." });
-  }
-
+  if (typeof username !== "string" || typeof password !== "string") return res.status(400).json({ error: "Enter your username and password." });
   const key = username.toLowerCase();
   const account = accounts[key];
-
-  if (!account) {
-    return res.status(401).json({ error: "Username or password is incorrect." });
-  }
-
+  if (!account) return res.status(401).json({ error: "Username or password is incorrect." });
   const actual = Buffer.from(passwordHash(password, account.salt), "hex");
   const expected = Buffer.from(account.passwordHash, "hex");
-
-  if (actual.length !== expected.length ||
-      !crypto.timingSafeEqual(actual, expected)) {
-    return res.status(401).json({ error: "Username or password is incorrect." });
-  }
-
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return res.status(401).json({ error: "Username or password is incorrect." });
   const token = crypto.randomBytes(32).toString("hex");
   sessions.set(token, key);
-
-  res.json({
-    token,
-    username: account.username,
-    state: account.state || null
-  });
+  res.json({ token, username: account.username, state: account.state || null });
 });
 
-// WORLD GENERATION
-
-function surfaceAt(x) {
-  return 27 + Math.floor(
-    Math.sin(x * 0.11) * 3 +
-    Math.sin(x * 0.037) * 5
-  );
-}
-
 function generateWorld() {
-  return Array.from({ length: H }, (_, y) =>
-    Array.from({ length: W }, (_, x) => {
-      const surface = surfaceAt(x);
-
-      if (y < surface) return 0;
-      if (y === surface) return 1;
-      if (y < surface + 5) return Math.random() < 0.12 ? 3 : 2;
-      if (y > H - 5) return 5;
-
-      return Math.random() < 0.10 ? 3 : 2;
-    })
-  );
+  return Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => {
+    const surface = 27 + Math.floor(Math.sin(x * 0.11) * 3 + Math.sin(x * 0.037) * 5);
+    if (y < surface) return 0;
+    if (y === surface) return 1;
+    if (y < surface + 5) return Math.random() < 0.12 ? 3 : 2;
+    if (y > H - 5) return 5;
+    const r = Math.random();
+    return r < 0.035 ? 4 : r < 0.10 ? 3 : 2;
+  }));
 }
-
 const world = generateWorld();
 
-const fluidSources = [];
-const fluidFlows = new Map();
-
-const fluidSourceKey = (x, y) => `${x},${y}`;
-
-// ORE CHUNKS
-
-function placeOreVeins(tile, minY, maxY, veinCount, minSize = 1, maxSize = 5) {
-  for (let vein = 0; vein < veinCount; vein++) {
-    const startX = 3 + Math.floor(Math.random() * (W - 6));
-    const startY = minY + Math.floor(Math.random() * (maxY - minY + 1));
-
-    if (world[startY]?.[startX] !== 2 &&
-        world[startY]?.[startX] !== 3) continue;
-
-    const wanted = minSize +
-      Math.floor(Math.random() * (maxSize - minSize + 1));
-
-    const placed = new Set();
-    const frontier = [[startX, startY]];
-
-    while (frontier.length && placed.size < wanted) {
-      const pick = Math.floor(Math.random() * frontier.length);
-      const [x, y] = frontier.splice(pick, 1)[0];
-
-      const key = `${x},${y}`;
-
-      if (placed.has(key) ||
-          x < 1 || x >= W - 1 ||
-          y < minY || y > maxY) continue;
-
-      if (world[y]?.[x] !== 2 &&
-          world[y]?.[x] !== 3) continue;
-
-      world[y][x] = tile;
-      placed.add(key);
-
-      const neighbors = [
-        [x + 1, y],
-        [x - 1, y],
-        [x, y + 1],
-        [x, y - 1]
-      ];
-
-      for (const n of neighbors) {
-        if (Math.random() < 0.72) frontier.push(n);
-      }
-    }
-  }
-}
-
-// WATER PONDS: FIXED Y LEVEL
-
-function addWaterPonds() {
-  const waterLine = 32;
-  let made = 0;
-
-  for (let attempt = 0; attempt < 100 && made < 8; attempt++) {
-    const cx = 8 + Math.floor(Math.random() * (W - 16));
-    const width = 2 + Math.floor(Math.random() * 3);
-
-    let valid = true;
-
-    for (let x = cx - width; x <= cx + width; x++) {
-      if (surfaceAt(x) < waterLine - 1) {
-        valid = false;
-        break;
-      }
-    }
-
-    if (!valid) continue;
-
-    for (let x = cx - width; x <= cx + width; x++) {
-      world[waterLine - 1][x] = 0;
-
-      for (let y = waterLine; y <= waterLine + 2; y++) {
-        world[y][x] = 17;
-      }
-
-      world[waterLine + 3][x] = 3;
-    }
-
-    fluidSources.push({
-      x: cx,
-      y: waterLine,
-      type: 17,
-      radius: 8
-    });
-
-    made++;
-  }
-}
-
-// UNDERGROUND LAVA POOLS
-
-function addLavaPools() {
-  for (let n = 0; n < 7; n++) {
-    const cx = 8 + Math.floor(Math.random() * (W - 16));
-    const cy = 55 + Math.floor(Math.random() * 25);
-
-    const rx = 2 + Math.floor(Math.random() * 3);
-    const ry = 2;
-
-    for (let y = cy - ry; y <= cy + ry; y++) {
-      for (let x = cx - rx - 1; x <= cx + rx + 1; x++) {
-        if (x < 1 || x >= W - 1 || y < 40 || y >= H - 5) continue;
-
-        const edge =
-          Math.abs(x - cx) === rx + 1 ||
-          y === cy - ry ||
-          y === cy + ry;
-
-        if (edge && Math.random() < 0.72) {
-          world[y][x] = 15;
-        } else if (Math.abs(x - cx) <= rx && y >= cy - 1) {
-          world[y][x] = 0;
-        }
-      }
-    }
-
-    // Scattered obsidian around the chamber.
-    for (let i = 0; i < 4; i++) {
-      const ox = cx - rx - 1 +
-        Math.floor(Math.random() * (rx * 2 + 3));
-
-      const oy = cy - 2 + Math.floor(Math.random() * 5);
-
-      if (world[oy]?.[ox] !== undefined && world[oy][ox] !== 5) {
-        world[oy][ox] = 15;
-      }
-    }
-
-    const lavaY = cy + 1;
-
-    for (let x = cx - 1; x <= cx + 1; x++) {
-      if (world[lavaY]?.[x] !== undefined &&
-          world[lavaY][x] !== 15) {
-        world[lavaY][x] = 16;
-      }
-    }
-
-    fluidSources.push({
-      x: cx,
-      y: lavaY,
-      type: 16,
-      radius: 5
-    });
-  }
-}
-
-// MATERIAL DEPTH RANGES
-
+// Underground ore veins and occasional lava chambers.
 function decorateUnderground() {
-  // Coal: 3–9 ores per chunk.
-  placeOreVeins(10, 36, 78, 30, 3, 9);
+  for (let y = 34; y < H - 6; y++) for (let x = 1; x < W - 1; x++) {
+    if (world[y][x] !== 2 && world[y][x] !== 3) continue;
+    const r = Math.random();
+    if (r < 0.010) world[y][x] = 10;
+    else if (r < 0.016) world[y][x] = 11;
+    else if (r < 0.019) world[y][x] = 12;
+    else if (r < 0.021) world[y][x] = 13;
+    else if (r < 0.022) world[y][x] = 14;
+  }
 
-  // Copper: less common.
-  placeOreVeins(4, 33, 55, 12, 1, 5);
+  for (let n = 0; n < 9; n++) {
+    const cx = 8 + Math.floor(Math.random() * (W - 16));
+    const cy = 48 + Math.floor(Math.random() * (H - 58));
+    const radius = 2 + Math.floor(Math.random() * 3);
 
-  // Iron.
-  placeOreVeins(11, 42, 70, 17, 1, 5);
+    for (let y = cy - radius; y <= cy + radius; y++) for (let x = cx - radius - 1; x <= cx + radius + 1; x++) {
+      if (!world[y] || x < 1 || x >= W - 1) continue;
+      const d = Math.hypot(x - cx, y - cy);
 
-  // Gold.
-  placeOreVeins(12, 56, 81, 10, 1, 5);
-
-  // Diamond.
-  placeOreVeins(13, 67, 86, 7, 1, 5);
-
-  // Emerald.
-  placeOreVeins(14, 76, 87, 4, 1, 5);
-
-  addWaterPonds();
-  addLavaPools();
+      if (d <= radius && Math.random() < 0.82) world[y][x] = 16;
+      else if (d <= radius + 1 && Math.random() < 0.48) world[y][x] = 15;
+    }
+  }
 }
-
 decorateUnderground();
 
-// FLUID FLOW SYSTEM
+// Water table: after terrain is generated, fill open cells at one fixed Y row.
+// Every water cell gets a stone floor directly beneath it.
+const WATER_LEVEL_Y = 32;
+const fluidFlow = new Map();
 
-function fluidCellCovered(x, y) {
+function flowKey(x, y) { return `${x},${y}`; }
+
+function generateWaterTable() {
+  for (let x = 1; x < W - 1; x++) {
+    if (world[WATER_LEVEL_Y][x] !== 0) continue;
+
+    world[WATER_LEVEL_Y][x] = 17;
+    world[WATER_LEVEL_Y + 1][x] = 3;
+    fluidFlow.set(flowKey(x, WATER_LEVEL_Y), { type: 17, distance: 0 });
+  }
+}
+generateWaterTable();
+
+// Flowing water and lava spread into adjacent air, downward first.
+// A solid block directly above a fluid cell seals that cell from spreading.
+function isFluidCovered(x, y) {
   if (y <= 0) return true;
 
-  const above = world[y - 1]?.[x];
-
-  const solidAbove =
-    above !== 0 &&
-    above !== 16 &&
-    above !== 17;
-
-  return solidAbove || !!structures[`${x},${y - 1}`];
+  const above = world[y - 1]?.[x] || 0;
+  return (above !== 0 && above !== 16 && above !== 17) || !!structures[`${x},${y - 1}`];
 }
 
-function setFluidCell(x, y, type, sourceKey, distance) {
-  if (x < 1 || x >= W - 1 || y < 1 || y >= H - 5) {
-    return false;
+function fluidTick() {
+  const active = [];
+
+  for (let y = 1; y < H - 5; y++) for (let x = 1; x < W - 1; x++) {
+    const type = world[y][x];
+
+    if (type === 16 || type === 17) {
+      const key = flowKey(x, y);
+
+      if (!fluidFlow.has(key)) fluidFlow.set(key, { type, distance: 0 });
+
+      active.push({ x, y, ...fluidFlow.get(key) });
+    }
   }
 
-  if (world[y][x] !== 0 || structures[`${x},${y}`]) {
-    return false;
-  }
+  // Process a snapshot so newly-created fluid advances on the next tick.
+  for (const cell of active) {
+    if (world[cell.y]?.[cell.x] !== cell.type || isFluidCovered(cell.x, cell.y)) continue;
 
-  world[y][x] = type;
+    const maxDistance = cell.type === 17 ? 10 : 4;
+    const below = cell.y + 1;
 
-  fluidFlows.set(fluidSourceKey(x, y), {
-    type,
-    sourceKey,
-    distance
-  });
-
-  io.emit("tileUpdate", {
-    x,
-    y,
-    tile: type,
-    fluid: true
-  });
-
-  return true;
-}
-
-function removeFlowsForSource(sourceKey) {
-  for (const [key, flow] of fluidFlows) {
-    if (flow.sourceKey !== sourceKey) continue;
-
-    const [x, y] = key.split(",").map(Number);
-
-    if (world[y]?.[x] === flow.type) {
-      world[y][x] = 0;
-
-      io.emit("tileUpdate", {
-        x,
-        y,
-        tile: 0,
-        fluid: true
-      });
+    if (below < H - 5 && world[below][cell.x] === 0 && !structures[`${cell.x},${below}`]) {
+      world[below][cell.x] = cell.type;
+      fluidFlow.set(flowKey(cell.x, below), { type: cell.type, distance: cell.distance });
+      io.emit("tileUpdate", { x: cell.x, y: below, tile: cell.type, fluid: true });
     }
 
-    fluidFlows.delete(key);
-  }
-}
+    if (cell.distance >= maxDistance) continue;
 
-function flowTick() {
-  for (const source of fluidSources) {
-    const sourceKey = fluidSourceKey(source.x, source.y);
+    for (const dx of (Math.random() < 0.5 ? [-1, 1] : [1, -1])) {
+      const nx = cell.x + dx;
 
-    if (world[source.y]?.[source.x] !== source.type) continue;
+      if (nx < 1 || nx >= W - 1 || world[cell.y][nx] !== 0 || structures[`${nx},${cell.y}`]) continue;
 
-    // A solid block above the source stops its flow.
-    if (fluidCellCovered(source.x, source.y)) {
-      removeFlowsForSource(sourceKey);
-      continue;
-    }
-
-    const cells = [{
-      x: source.x,
-      y: source.y,
-      distance: 0
-    }];
-
-    for (const [key, flow] of fluidFlows) {
-      if (flow.sourceKey !== sourceKey) continue;
-
-      const [x, y] = key.split(",").map(Number);
-
-      cells.push({
-        x,
-        y,
-        distance: flow.distance
-      });
-    }
-
-    for (const cell of cells) {
-      if (fluidCellCovered(cell.x, cell.y)) continue;
-
-      const belowY = cell.y + 1;
-
-      // Fluids flow downward first.
-      if (belowY < H - 5 &&
-          world[belowY]?.[cell.x] === 0 &&
-          !structures[`${cell.x},${belowY}`]) {
-
-        setFluidCell(
-          cell.x,
-          belowY,
-          source.type,
-          sourceKey,
-          cell.distance
-        );
-
-        continue;
-      }
-
-      // If blocked underneath, fluids spread sideways.
-      if (cell.distance >= source.radius) continue;
-
-      const directions = Math.random() < 0.5
-        ? [-1, 1]
-        : [1, -1];
-
-      for (const dx of directions) {
-        if (world[cell.y]?.[cell.x + dx] === 0 &&
-            !structures[`${cell.x + dx},${cell.y}`]) {
-
-          setFluidCell(
-            cell.x + dx,
-            cell.y,
-            source.type,
-            sourceKey,
-            cell.distance + 1
-          );
-
-          break;
-        }
-      }
+      world[cell.y][nx] = cell.type;
+      fluidFlow.set(flowKey(nx, cell.y), { type: cell.type, distance: cell.distance + 1 });
+      io.emit("tileUpdate", { x: nx, y: cell.y, tile: cell.type, fluid: true });
+      break;
     }
   }
 }
-
-setInterval(flowTick, 650);
-
-// SKY CRYSTALS
+setInterval(fluidTick, 700);
 
 const skyCrystals = [];
 let nextSkyCrystalId = 1;
@@ -468,87 +181,50 @@ function animateSkyCrystal(crystal, targetY) {
   if (!skyCrystals.includes(crystal) || crystal.y >= targetY) return;
 
   crystal.y = Math.min(targetY, crystal.y + 9);
-
   io.emit("skyCrystalUpdate", crystal);
 
-  if (crystal.y < targetY) {
-    setTimeout(() => animateSkyCrystal(crystal, targetY), 100);
-  }
+  if (crystal.y < targetY) setTimeout(() => animateSkyCrystal(crystal, targetY), 100);
 }
 
 function spawnSkyCrystal() {
   const x = 5 + Math.floor(Math.random() * (W - 10));
-
   let surface = 28;
 
-  for (let y = 1; y < H; y++) {
-    if ([1, 17].includes(world[y][x])) {
-      surface = y;
-      break;
-    }
+  for (let y = 1; y < H; y++) if ([1,17].includes(world[y][x])) {
+    surface = y;
+    break;
   }
 
   const targetY = Math.max(3, surface - 4) * TILE;
-
-  const crystal = {
-    id: nextSkyCrystalId++,
-    x: x * TILE + 16,
-    y: 2 * TILE
-  };
+  const crystal = { id: nextSkyCrystalId++, x: x * TILE + 16, y: 2 * TILE };
 
   skyCrystals.push(crystal);
-
   io.emit("skyCrystalSpawn", crystal);
-
   animateSkyCrystal(crystal, targetY);
 }
-
 setInterval(() => {
-  if (skyCrystals.length < 2 && Math.random() < 0.12) {
-    spawnSkyCrystal();
-  }
+  if (skyCrystals.length < 2 && Math.random() < 0.12) spawnSkyCrystal();
 }, 60000);
-
-// TREES AND BERRY BUSHES
 
 const trees = [];
 const berryBushes = [];
+let nextTreeId = 1, nextBushId = 1;
 
-let nextTreeId = 1;
-let nextBushId = 1;
-
-function createTree(x, y, height) {
-  return { id: nextTreeId++, x, y, height };
-}
-
-function createBerryBush(x, y) {
-  return {
-    id: nextBushId++,
-    x,
-    y,
-    berries: true,
-    regrowAt: 0
-  };
-}
+function createTree(x, y, height) { return { id: nextTreeId++, x, y, height }; }
+function createBerryBush(x, y) { return { id: nextBushId++, x, y, berries: true, regrowAt: 0 }; }
 
 function generateTrees() {
   for (let x = 5; x < W - 5; x++) {
     if (Math.random() > 0.075) continue;
 
     let surfaceY = -1;
-
-    for (let y = 1; y < H; y++) {
-      if (world[y][x] === 1) {
-        surfaceY = y;
-        break;
-      }
+    for (let y = 1; y < H; y++) if (world[y][x] === 1) {
+      surfaceY = y;
+      break;
     }
 
-    if (surfaceY > 0 &&
-        !trees.some(t => Math.abs(t.x - x) < 4)) {
-      trees.push(
-        createTree(x, surfaceY, 3 + Math.floor(Math.random() * 3))
-      );
+    if (surfaceY > 0 && !trees.some(t => Math.abs(t.x - x) < 4)) {
+      trees.push(createTree(x, surfaceY, 3 + Math.floor(Math.random() * 3)));
     }
   }
 }
@@ -558,123 +234,75 @@ function generateBerryBushes() {
     if (Math.random() > 0.055) continue;
 
     let surfaceY = -1;
-
-    for (let y = 1; y < H; y++) {
-      if (world[y][x] === 1) {
-        surfaceY = y;
-        break;
-      }
+    for (let y = 1; y < H; y++) if (world[y][x] === 1) {
+      surfaceY = y;
+      break;
     }
 
     if (surfaceY < 1) continue;
 
-    const tooCloseToTree =
-      trees.some(t => Math.abs(t.x - x) < 2);
-
-    const tooCloseToBush =
-      berryBushes.some(b => Math.abs(b.x - x) < 3);
+    const tooCloseToTree = trees.some(t => Math.abs(t.x - x) < 2);
+    const tooCloseToBush = berryBushes.some(b => Math.abs(b.x - x) < 3);
 
     if (!tooCloseToTree && !tooCloseToBush) {
       berryBushes.push(createBerryBush(x, surfaceY));
     }
   }
 }
-
 generateTrees();
 generateBerryBushes();
-
-// PLAYER DATA
 
 const players = Object.create(null);
 const drops = [];
 const structures = Object.create(null);
-
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 
 const ITEM_IDS = new Set([
   "grass", "dirt", "stone", "wood", "plank", "sticks", "fiber", "berries",
-  "rope", "copper_ore", "copper_ingot", "iron_ore", "iron_ingot",
-  "gold_ore", "gold_ingot", "coal", "diamond", "emerald", "obsidian",
-  "crystal", "star_shard", "leather", "gel", "wood_sword", "wood_pick",
-  "wood_shovel", "wood_hoe", "wood_axe", "stone_pick", "copper_pick",
-  "iron_pick", "diamond_pick", "emerald_pick", "copper_sword",
+  "rope", "copper_ore", "copper_ingot", "iron_ore", "iron_ingot", "gold_ore", "gold_ingot",
+  "coal", "diamond", "emerald", "obsidian", "crystal", "star_shard", "leather", "gel", "wood_sword", "wood_pick",
+  "wood_shovel", "wood_hoe", "wood_axe", "stone_pick", "copper_pick", "iron_pick", "diamond_pick", "emerald_pick", "copper_sword",
   "grappling_hook", "glider", "wood_helmet", "wood_chest", "wood_legs",
-  "wood_boots", "iron_helmet", "iron_chest", "iron_legs", "iron_boots",
-  "gold_helmet", "gold_chest", "gold_legs", "gold_boots",
-  "diamond_helmet", "diamond_chest", "diamond_legs", "diamond_boots",
-  "emerald_helmet", "emerald_chest", "emerald_legs", "emerald_boots",
-  "lantern", "campfire", "build_table", "workbench", "smelter", "wall",
-  "platform", "healing_potion", "storm_bow", "wind_totem", "void_blink"
+  "wood_boots", "iron_helmet", "iron_chest", "iron_legs", "iron_boots", "gold_helmet", "gold_chest", "gold_legs", "gold_boots",
+  "diamond_helmet", "diamond_chest", "diamond_legs", "diamond_boots", "emerald_helmet", "emerald_chest", "emerald_legs", "emerald_boots",
+  "lantern", "campfire", "build_table", "workbench", "smelter", "wall", "platform", "healing_potion", "storm_bow", "wind_totem", "void_blink"
 ]);
 
 function cleanStack(value) {
-  if (!value || typeof value !== "object" ||
-      !ITEM_IDS.has(value.item)) return null;
+  if (!value || typeof value !== "object" || !ITEM_IDS.has(value.item)) return null;
 
   const count = Number(value.count);
+  if (!Number.isInteger(count) || count < 1 || count > 64) return null;
 
-  if (!Number.isInteger(count) || count < 1 || count > 64) {
-    return null;
-  }
-
-  return {
-    item: value.item,
-    count
-  };
+  return { item: value.item, count };
 }
 
 function cleanSlots(value, length) {
-  return Array.from({ length }, (_, i) =>
-    cleanStack(Array.isArray(value) ? value[i] : null)
-  );
+  return Array.from({ length }, (_, i) => cleanStack(Array.isArray(value) ? value[i] : null));
 }
 
 function cleanLook(value) {
-  const fallback = {
-    shirt: "#3b82f6",
-    pants: "#34445f",
-    skin: "#d9a078",
-    hair: "#49301f"
-  };
-
+  const fallback = { shirt: "#3b82f6", pants: "#34445f", skin: "#d9a078", hair: "#49301f" };
   const result = {};
 
   for (const key of Object.keys(fallback)) {
-    const color =
-      value && typeof value[key] === "string"
-        ? value[key]
-        : fallback[key];
-
-    result[key] = /^#[0-9a-fA-F]{6}$/.test(color)
-      ? color
-      : fallback[key];
+    const color = value && typeof value[key] === "string" ? value[key] : fallback[key];
+    result[key] = /^#[0-9a-fA-F]{6}$/.test(color) ? color : fallback[key];
   }
 
   return result;
 }
 
 function validTile(x, y) {
-  return Number.isInteger(x) &&
-    Number.isInteger(y) &&
-    x >= 0 && x < W &&
-    y >= 0 && y < H;
+  return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < W && y >= 0 && y < H;
 }
 
 function closeEnough(player, x, y, distance = 180) {
-  return Math.hypot(
-    x * TILE + 16 - (player.x + 12),
-    y * TILE + 16 - (player.y + 15)
-  ) <= distance;
+  return Math.hypot(x * TILE + 16 - (player.x + 12), y * TILE + 16 - (player.y + 15)) <= distance;
 }
 
 function makeDrop(x, y, item, amount, by) {
-  const drop = {
-    id: `${Date.now()}-${crypto.randomBytes(5).toString("hex")}`,
-    x,
-    y,
-    item,
-    amount
-  };
+  const drop = { id: `${Date.now()}-${crypto.randomBytes(5).toString("hex")}`, x, y, item, amount };
 
   if (by) drop.by = by;
 
@@ -686,11 +314,9 @@ function makeDrop(x, y, item, amount, by) {
 
 function scheduleTreeRegrowth(x, y, height) {
   setTimeout(() => {
-    if (world[y]?.[x] !== 1 ||
-        trees.some(t => Math.abs(t.x - x) < 4)) return;
+    if (world[y]?.[x] !== 1 || trees.some(t => Math.abs(t.x - x) < 4)) return;
 
     const tree = createTree(x, y, height);
-
     trees.push(tree);
     io.emit("treeGrow", tree);
   }, TREE_REGROW_TIME);
@@ -703,23 +329,15 @@ function scheduleBerryRegrowth(bush) {
 
     current.berries = true;
     current.regrowAt = 0;
-
     io.emit("berryBushUpdate", current);
   }, BERRY_REGROW_TIME);
 }
 
-// MULTIPLAYER
-
 io.on("connection", socket => {
-
   socket.on("join", payload => {
     if (players[socket.id]) return;
 
-    const token =
-      payload && typeof payload === "object"
-        ? payload.token
-        : "";
-
+    const token = payload && typeof payload === "object" ? payload.token : "";
     const key = sessions.get(token);
 
     if (!key || !accounts[key]) {
@@ -731,18 +349,14 @@ io.on("connection", socket => {
     const saved = account.state || {};
     const look = cleanLook(payload.look || saved.look || {});
 
-    let x = Number.isFinite(saved.x)
-      ? saved.x
-      : (8 + Math.floor(Math.random() * 10)) * TILE;
-
+    let x = Number.isFinite(saved.x) ? saved.x : (8 + Math.floor(Math.random() * 10)) * TILE;
     let y = Number.isFinite(saved.y) ? saved.y : 350;
 
     if (!Number.isFinite(saved.y)) {
       const column = Math.floor(x / TILE);
 
       for (let row = 1; row < H; row++) {
-        if (world[row][column] === 1 ||
-            world[row][column] === 17) {
+        if (world[row][column] === 1 || world[row][column] === 17) {
           y = row * TILE - 30;
           break;
         }
@@ -754,23 +368,12 @@ io.on("connection", socket => {
 
     socket.accountKey = key;
 
-    const savedGear =
-      saved.gear && typeof saved.gear === "object"
-        ? saved.gear
-        : {};
+    const savedGear = saved.gear && typeof saved.gear === "object" ? saved.gear : {};
+    const allowedGear = new Set(["wood", "iron", "gold", "diamond", "emerald"]);
 
-    const allowedGear = new Set([
-      "wood", "iron", "gold", "diamond", "emerald"
-    ]);
-
-    const gearValue = slot => {
+    const gearValue = (slot) => {
       const v = savedGear[slot];
-
-      return typeof v === "string" &&
-        allowedGear.has(v.split("_")[0]) &&
-        /_(helmet|chest|legs|boots)$/.test(v)
-        ? v
-        : null;
+      return typeof v === "string" && allowedGear.has(v.split("_")[0]) && /_(helmet|chest|legs|boots)$/.test(v) ? v : null;
     };
 
     const player = {
@@ -795,26 +398,12 @@ io.on("connection", socket => {
 
     players[socket.id] = player;
 
-    socket.emit("init", {
-      id: socket.id,
-      world,
-      players,
-      drops,
-      structures,
-      trees,
-      berryBushes,
-      skyCrystals,
-      W,
-      H,
-      savedState: saved
-    });
-
+    socket.emit("init", { id: socket.id, world, players, drops, structures, trees, berryBushes, skyCrystals, W, H, savedState: saved });
     socket.broadcast.emit("playerJoin", player);
   });
 
   socket.on("hotbar:sync", value => {
     const me = players[socket.id];
-
     if (!me || !Array.isArray(value)) return;
 
     me.hotbar = cleanSlots(value, 8);
@@ -822,51 +411,34 @@ io.on("connection", socket => {
 
   socket.on("move", p => {
     const me = players[socket.id];
-
     if (!me || !p) return;
 
-    const px = Number(p.x);
-    const py = Number(p.y);
-    const vx = Number(p.vx);
-    const vy = Number(p.vy);
+    const px = Number(p.x), py = Number(p.y), vx = Number(p.vx), vy = Number(p.vy);
 
-    if (Number.isFinite(px)) {
-      me.x = clamp(px, 0, W * TILE - 24);
-    }
-
-    if (Number.isFinite(py)) {
-      me.y = clamp(py, 0, H * TILE - 30);
-    }
+    if (Number.isFinite(px)) me.x = clamp(px, 0, W * TILE - 24);
+    if (Number.isFinite(py)) me.y = clamp(py, 0, H * TILE - 30);
 
     me.vx = Number.isFinite(vx) ? clamp(vx, -900, 900) : 0;
     me.vy = Number.isFinite(vy) ? clamp(vy, -900, 900) : 0;
     me.facing = p.facing < 0 ? -1 : 1;
 
-    if (p.look && typeof p.look === "object") {
-      me.look = cleanLook(p.look);
-    }
+    if (p.look && typeof p.look === "object") me.look = cleanLook(p.look);
 
     socket.broadcast.emit("playerMove", me);
   });
 
-  // MINING
-
   socket.on("break", p => {
     const me = players[socket.id];
-
     if (!me || !p) return;
 
-    const x = Math.floor(Number(p.x));
-    const y = Math.floor(Number(p.y));
+    const x = Math.floor(Number(p.x)), y = Math.floor(Number(p.y));
 
     if (!validTile(x, y) || !closeEnough(me, x, y, 180)) return;
 
     const tile = world[y][x];
-
     if (!tile || tile === 5 || tile === 16 || tile === 17) return;
 
     const tool = me.hotbar?.[Number(p.slot)]?.item;
-
     const tiers = {
       wood_pick: 1,
       stone_pick: 2,
@@ -877,29 +449,13 @@ io.on("connection", socket => {
     };
 
     const tier = tiers[tool] || 0;
+    const required = ({ 3: 1, 4: 2, 10: 1, 11: 2, 12: 4, 13: 4, 14: 5, 15: 5, 18: 6 })[tile] || 0;
 
-    const required = ({
-      3: 1,
-      4: 2,
-      10: 1,
-      11: 2,
-      12: 4,
-      13: 4,
-      14: 5,
-      15: 5,
-      18: 6
-    })[tile] || 0;
-
+    // Sky Crystals remain exclusive to Emerald Pickaxes. Other blocks can be
+    // broken with a weaker tool, but the server withholds the resource drop.
     if (tile === 18 && tier < 6) return;
 
-    if (required && tier < required) {
-      socket.emit(
-        "mineDenied",
-        "Your pickaxe is not strong enough for this material."
-      );
-      return;
-    }
-
+    const correctTier = !required || tier >= required;
     const now = Date.now();
 
     if (now - (me.lastBreakAt || 0) < 180) return;
@@ -925,175 +481,98 @@ io.on("connection", socket => {
       18: "crystal"
     })[tile] || "stone";
 
-    const drop = {
-      id: `${Date.now()}-${crypto.randomBytes(5).toString("hex")}`,
-      x: x * TILE + 16,
-      y: y * TILE + 16,
-      item,
-      amount: 1
-    };
+    let drop = null;
 
-    drops.push(drop);
+    if (correctTier) {
+      drop = {
+        id: `${Date.now()}-${crypto.randomBytes(5).toString("hex")}`,
+        x: x * TILE + 16,
+        y: y * TILE + 16,
+        item,
+        amount: 1
+      };
 
-    io.emit("tileUpdate", {
-      x,
-      y,
-      tile: 0,
-      drop,
-      by: socket.id
-    });
+      drops.push(drop);
+    }
+
+    io.emit("tileUpdate", { x, y, tile: 0, drop, by: socket.id, noDrop: !correctTier });
   });
 
   socket.on("breakSkyCrystal", payload => {
     const me = players[socket.id];
 
-    const id = Number(
-      payload && typeof payload === "object"
-        ? payload.id
-        : payload
-    );
+    const id = Number(payload && typeof payload === "object" ? payload.id : payload);
+    const slot = Number(payload && typeof payload === "object" ? payload.slot : -1);
 
-    const slot = Number(
-      payload && typeof payload === "object"
-        ? payload.slot
-        : -1
-    );
-
-    if (!me ||
-        !Number.isInteger(slot) ||
-        me.hotbar?.[slot]?.item !== "emerald_pick") return;
+    if (!me || !Number.isInteger(slot) || me.hotbar?.[slot]?.item !== "emerald_pick") return;
 
     const index = skyCrystals.findIndex(c => c.id === id);
-
     if (index < 0) return;
 
     const crystal = skyCrystals[index];
 
-    if (Math.hypot(
-      me.x + 12 - crystal.x,
-      me.y + 15 - crystal.y
-    ) > 190) return;
+    if (Math.hypot(me.x + 12 - crystal.x, me.y + 15 - crystal.y) > 190) return;
 
     skyCrystals.splice(index, 1);
-
     makeDrop(crystal.x, crystal.y, "crystal", 1, socket.id);
-
     io.emit("skyCrystalRemove", crystal.id);
   });
 
-  // TREES
-
   socket.on("breakTree", id => {
     const me = players[socket.id];
-
     if (!me) return;
 
     const index = trees.findIndex(t => t.id === Number(id));
-
     if (index < 0) return;
 
     const tree = trees[index];
-
     const centerX = tree.x * TILE + 16;
     const centerY = tree.y * TILE - tree.height * TILE / 2;
 
-    if (Math.hypot(
-      me.x + 12 - centerX,
-      me.y + 15 - centerY
-    ) > 190) return;
+    if (Math.hypot(me.x + 12 - centerX, me.y + 15 - centerY) > 190) return;
 
     const now = Date.now();
-
     if (now - (me.lastBreakAt || 0) < 180) return;
 
     me.lastBreakAt = now;
-
     trees.splice(index, 1);
 
-    const woodAmount = 2 + Math.floor(Math.random() * 4);
-    const fiberAmount = 4 + Math.floor(Math.random() * 3);
+    const woodAmount = 2 + Math.floor(Math.random() * 4); // 2–5 wood
+    const fiberAmount = 4 + Math.floor(Math.random() * 3); // 4–6 fiber
 
-    makeDrop(
-      centerX,
-      tree.y * TILE - 10,
-      "wood",
-      woodAmount,
-      socket.id
-    );
-
-    makeDrop(
-      centerX + 12,
-      tree.y * TILE - 18,
-      "fiber",
-      fiberAmount,
-      socket.id
-    );
+    makeDrop(centerX, tree.y * TILE - 10, "wood", woodAmount, socket.id);
+    makeDrop(centerX + 12, tree.y * TILE - 18, "fiber", fiberAmount, socket.id);
 
     io.emit("treeRemove", tree.id);
-
     scheduleTreeRegrowth(tree.x, tree.y, tree.height);
   });
 
-  // BERRIES
-
   socket.on("harvestBerryBush", id => {
     const me = players[socket.id];
+    const reply = result => socket.emit("berryHarvestResult", { id: Number(id), ...result });
 
-    const reply = result => socket.emit("berryHarvestResult", {
-      id: Number(id),
-      ...result
-    });
-
-    if (!me || !Number.isInteger(Number(id))) {
-      return reply({ ok: false, reason: "Invalid berry bush." });
-    }
+    if (!me || !Number.isInteger(Number(id))) return reply({ ok: false, reason: "Invalid berry bush." });
 
     const bush = berryBushes.find(b => b.id === Number(id));
 
-    if (!bush) {
-      return reply({
-        ok: false,
-        reason: "That berry bush no longer exists."
-      });
-    }
-
-    if (!closeEnough(me, bush.x, bush.y, 170)) {
-      return reply({
-        ok: false,
-        reason: "Move closer to harvest the berries."
-      });
-    }
-
-    if (!bush.berries) {
-      return reply({
-        ok: false,
-        reason: "This bush is growing more berries."
-      });
-    }
+    if (!bush) return reply({ ok: false, reason: "That berry bush no longer exists." });
+    if (!closeEnough(me, bush.x, bush.y, 170)) return reply({ ok: false, reason: "Move closer to harvest the berries." });
+    if (!bush.berries) return reply({ ok: false, reason: "This bush is growing more berries." });
 
     bush.berries = false;
     bush.regrowAt = Date.now() + BERRY_REGROW_TIME;
 
     io.emit("berryBushUpdate", bush);
-
-    reply({
-      ok: true,
-      item: "berries",
-      amount: 3
-    });
+    reply({ ok: true, item: "berries", amount: 3 });
 
     scheduleBerryRegrowth(bush);
   });
 
-  // STRUCTURES
-
   socket.on("breakStructure", p => {
     const me = players[socket.id];
-
     if (!me || !p) return;
 
-    const x = Math.floor(Number(p.x));
-    const y = Math.floor(Number(p.y));
+    const x = Math.floor(Number(p.x)), y = Math.floor(Number(p.y));
 
     if (!validTile(x, y) || !closeEnough(me, x, y, 180)) return;
 
@@ -1103,69 +582,37 @@ io.on("connection", socket => {
     if (!structure || structure.kind !== "build_table") return;
 
     const now = Date.now();
-
     if (now - (me.lastBreakAt || 0) < 180) return;
 
     me.lastBreakAt = now;
 
     delete structures[key];
 
-    makeDrop(
-      x * TILE + 16,
-      y * TILE + 16,
-      "build_table",
-      1,
-      socket.id
-    );
-
-    io.emit("structureUpdate", {
-      key,
-      value: null
-    });
+    makeDrop(x * TILE + 16, y * TILE + 16, "build_table", 1, socket.id);
+    io.emit("structureUpdate", { key, value: null });
   });
 
   socket.on("place", p => {
     const me = players[socket.id];
+    const reply = (ok, reason = "") => socket.emit("placementResult", { requestId: p?.requestId, ok, reason });
 
-    const reply = (ok, reason = "") => socket.emit("placementResult", {
-      requestId: p?.requestId,
-      ok,
-      reason
-    });
+    if (!me || !p) return reply(false, "Not connected to the world.");
 
-    if (!me || !p) {
-      return reply(false, "Not connected to the world.");
-    }
+    const x = Math.floor(Number(p.x)), y = Math.floor(Number(p.y)), tile = Number(p.tile);
 
-    const x = Math.floor(Number(p.x));
-    const y = Math.floor(Number(p.y));
-    const tile = Number(p.tile);
-
-    if (!validTile(x, y) ||
-        world[y][x] !== 0 ||
-        ![1, 2, 3, 6, 7, 8, 9].includes(tile) ||
-        structures[`${x},${y}`]) {
+    if (!validTile(x, y) || world[y][x] !== 0 || ![1, 2, 3, 6, 7, 8, 9].includes(tile) || structures[`${x},${y}`]) {
       return reply(false, "That space is occupied.");
     }
 
-    if (!closeEnough(me, x, y, 170)) {
-      return reply(false, "Move closer to place that block.");
-    }
+    if (!closeEnough(me, x, y, 170)) return reply(false, "Move closer to place that block.");
 
-    const overlaps =
-      x * TILE < me.x + 24 &&
-      (x + 1) * TILE > me.x &&
-      y * TILE < me.y + 30 &&
-      (y + 1) * TILE > me.y;
+    const overlaps = x * TILE < me.x + 24 && (x + 1) * TILE > me.x && y * TILE < me.y + 30 && (y + 1) * TILE > me.y;
 
-    if (overlaps) {
-      return reply(false, "You cannot place a block inside yourself.");
-    }
+    if (overlaps) return reply(false, "You cannot place a block inside yourself.");
 
     world[y][x] = tile;
 
     io.emit("tileUpdate", { x, y, tile });
-
     reply(true);
   });
 
@@ -1175,88 +622,49 @@ io.on("connection", socket => {
     if (!me || typeof id !== "string") return;
 
     const index = drops.findIndex(d => d.id === id);
-
     if (index < 0) return;
 
     const drop = drops[index];
 
-    if (Math.hypot(
-      drop.x - (me.x + 12),
-      drop.y - (me.y + 15)
-    ) > 65) return;
+    if (Math.hypot(drop.x - (me.x + 12), drop.y - (me.y + 15)) > 65) return;
 
     drops.splice(index, 1);
 
     io.emit("dropRemove", id);
-
-    socket.emit("picked", {
-      id: drop.id,
-      item: drop.item,
-      amount: drop.amount || 1
-    });
+    socket.emit("picked", { id: drop.id, item: drop.item, amount: drop.amount || 1 });
   });
 
   socket.on("structure", p => {
     const me = players[socket.id];
+    const reply = (ok, reason = "") => socket.emit("placementResult", { requestId: p?.requestId, ok, reason });
 
-    const reply = (ok, reason = "") => socket.emit("placementResult", {
-      requestId: p?.requestId,
-      ok,
-      reason
-    });
-
-    if (!me || !p ||
-        !["campfire", "build_table", "workbench", "smelter", "lantern", "wind_totem"].includes(p.kind)) {
+    if (!me || !p || !["campfire", "build_table", "workbench", "smelter", "lantern", "wind_totem"].includes(p.kind)) {
       return reply(false, "Invalid structure.");
     }
 
-    const x = Math.floor(Number(p.x));
-    const y = Math.floor(Number(p.y));
+    const x = Math.floor(Number(p.x)), y = Math.floor(Number(p.y));
 
-    if (!validTile(x, y) ||
-        !closeEnough(me, x, y, 170) ||
-        world[y][x] ||
-        structures[`${x},${y}`]) {
+    if (!validTile(x, y) || !closeEnough(me, x, y, 170) || world[y][x] || structures[`${x},${y}`]) {
       return reply(false, "That space is occupied or too far away.");
     }
 
-    const overlaps =
-      x * TILE < me.x + 24 &&
-      (x + 1) * TILE > me.x &&
-      y * TILE < me.y + 30 &&
-      (y + 1) * TILE > me.y;
+    const overlaps = x * TILE < me.x + 24 && (x + 1) * TILE > me.x && y * TILE < me.y + 30 && (y + 1) * TILE > me.y;
 
-    if (overlaps) {
-      return reply(false, "You cannot place a structure inside yourself.");
-    }
+    if (overlaps) return reply(false, "You cannot place a structure inside yourself.");
 
     const key = `${x},${y}`;
+    structures[key] = { kind: p.kind, x, y };
 
-    structures[key] = {
-      kind: p.kind,
-      x,
-      y
-    };
-
-    io.emit("structureUpdate", {
-      key,
-      value: structures[key]
-    });
-
+    io.emit("structureUpdate", { key, value: structures[key] });
     reply(true);
   });
-
-  // PLAYER COMBAT
 
   socket.on("attack", p => {
     const me = players[socket.id];
 
-    if (!me || !p ||
-        !Number.isFinite(Number(p.x)) ||
-        !Number.isFinite(Number(p.y))) return;
+    if (!me || !p || !Number.isFinite(Number(p.x)) || !Number.isFinite(Number(p.y))) return;
 
     const now = Date.now();
-
     if (now - (me.lastAttackAt || 0) < 420) return;
 
     me.lastAttackAt = now;
@@ -1268,20 +676,12 @@ io.on("connection", socket => {
     const selectedStack = me.hotbar?.[slot];
     const selectedItem = selectedStack?.item;
 
-    if (!selectedStack ||
-        selectedStack.count < 1 ||
-        !["wood_sword", "copper_sword"].includes(selectedItem)) return;
+    if (!selectedStack || selectedStack.count < 1 || !["wood_sword", "copper_sword"].includes(selectedItem)) return;
 
-    const tx = Number(p.x);
-    const ty = Number(p.y);
-
+    const tx = Number(p.x), ty = Number(p.y);
     const facing = Number(p.facing) < 0 ? -1 : 1;
-
-    const originX = me.x + 12;
-    const originY = me.y + 15;
-
+    const originX = me.x + 12, originY = me.y + 15;
     const inFront = x => (x - originX) * facing >= -8;
-
     const damage = selectedItem === "copper_sword" ? 14 : 8;
 
     let hit = false;
@@ -1289,33 +689,20 @@ io.on("connection", socket => {
     for (const target of Object.values(players)) {
       if (!target || target.id === socket.id) continue;
 
-      const cx = target.x + 12;
-      const cy = target.y + 15;
+      const cx = target.x + 12, cy = target.y + 15;
 
-      if (!inFront(cx) ||
-          Math.hypot(cx - originX, cy - originY) > 82 ||
-          Math.hypot(cx - tx, cy - ty) > 48) continue;
+      if (!inFront(cx) || Math.hypot(cx - originX, cy - originY) > 82 || Math.hypot(cx - tx, cy - ty) > 48) continue;
 
-      target.hp = Math.max(
-        0,
-        (Number.isFinite(target.hp) ? target.hp : 100) - damage
-      );
+      target.hp = Math.max(0, (Number.isFinite(target.hp) ? target.hp : 100) - damage);
 
-      io.emit("playerHealth", {
-        id: target.id,
-        hp: target.hp
-      });
+      io.emit("playerHealth", { id: target.id, hp: target.hp });
 
       if (target.hp <= 0) {
         target.hp = 100;
         target.x = (8 + Math.floor(Math.random() * 10)) * TILE;
         target.y = 350;
 
-        io.emit("playerHealth", {
-          id: target.id,
-          hp: 100
-        });
-
+        io.emit("playerHealth", { id: target.id, hp: 100 });
         io.emit("playerMove", target);
       }
 
@@ -1326,13 +713,10 @@ io.on("connection", socket => {
     socket.emit("attackResult", { hit });
   });
 
-  // ACCOUNT SAVING
-
   socket.on("account:save", state => {
     const key = socket.accountKey;
 
-    if (!key || !accounts[key] ||
-        !state || typeof state !== "object") return;
+    if (!key || !accounts[key] || !state || typeof state !== "object") return;
 
     const now = Date.now();
 
@@ -1341,23 +725,13 @@ io.on("connection", socket => {
     lastSaveAt.set(socket.id, now);
 
     const me = players[socket.id];
-
-    const rawGear =
-      state.gear && typeof state.gear === "object"
-        ? state.gear
-        : {};
-
+    const rawGear = state.gear && typeof state.gear === "object" ? state.gear : {};
     const gear = {};
 
     for (const slot of ["helmet", "chest", "legs", "boots"]) {
       const v = rawGear[slot];
 
-      gear[slot] =
-        typeof v === "string" &&
-        /^(wood|iron|gold|diamond|emerald)_(helmet|chest|legs|boots)$/.test(v) &&
-        v.endsWith("_" + slot)
-          ? v
-          : null;
+      gear[slot] = typeof v === "string" && /^(wood|iron|gold|diamond|emerald)_(helmet|chest|legs|boots)$/.test(v) && v.endsWith("_" + slot) ? v : null;
     }
 
     const safe = {
@@ -1367,28 +741,11 @@ io.on("connection", socket => {
       tableCraftSlots: cleanSlots(state.tableCraftSlots, 9),
       heldStack: cleanStack(state.heldStack),
       gear,
-
-      x: me
-        ? me.x
-        : Number.isFinite(Number(state.x))
-          ? clamp(Number(state.x), 0, W * TILE - 24)
-          : 150,
-
-      y: me
-        ? me.y
-        : Number.isFinite(Number(state.y))
-          ? clamp(Number(state.y), 0, H * TILE - 30)
-          : 350,
-
+      x: me ? me.x : (Number.isFinite(Number(state.x)) ? clamp(Number(state.x), 0, W * TILE - 24) : 150),
+      y: me ? me.y : (Number.isFinite(Number(state.y)) ? clamp(Number(state.y), 0, H * TILE - 30) : 350),
       look: cleanLook(me?.look || state.look || {}),
-
-      xp: Number.isFinite(Number(state.xp))
-        ? clamp(Math.floor(Number(state.xp)), 0, 1000000)
-        : 0,
-
-      level: Number.isFinite(Number(state.level))
-        ? clamp(Math.floor(Number(state.level)), 1, 100000)
-        : 1
+      xp: Number.isFinite(Number(state.xp)) ? clamp(Math.floor(Number(state.xp)), 0, 1000000) : 0,
+      level: Number.isFinite(Number(state.level)) ? clamp(Math.floor(Number(state.level)), 1, 100000) : 1
     };
 
     if (me) {
@@ -1403,19 +760,12 @@ io.on("connection", socket => {
 
   socket.on("disconnect", () => {
     const me = players[socket.id];
-
     if (!me) return;
 
     const key = socket.accountKey;
 
     if (key && accounts[key]) {
-      if (!accounts[key].state) {
-        accounts[key].state = {
-          inventorySlots: [],
-          hotbar: [],
-          gear: {}
-        };
-      }
+      if (!accounts[key].state) accounts[key].state = { inventorySlots: [], hotbar: [], gear: {} };
 
       accounts[key].state.x = me.x;
       accounts[key].state.y = me.y;
@@ -1431,13 +781,11 @@ io.on("connection", socket => {
   });
 });
 
-app.get("/health", (_req, res) => {
-  res.json({
-    status: "online",
-    players: Object.keys(players).length,
-    world: `${W}x${H}`
-  });
-});
+app.get("/health", (_req, res) => res.json({
+  status: "online",
+  players: Object.keys(players).length,
+  world: `${W}x${H}`
+}));
 
 const PORT = process.env.PORT || 3000;
 
