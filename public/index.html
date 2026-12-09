@@ -184,7 +184,7 @@ h2,h3{margin:4px 0 10px}
 </div>
 
 <div id="help" class="panel muted">
-A/D or arrows: move · Space: jump · Left click: chop/mine/use/harvest · Right click: place · E: inventory · C: craft · G: grapple · Shift: glide · 1–8: hotbar
+A/D or arrows: move · Hold W in water: swim up · Space: jump · Left click: chop/mine/use/harvest · Right click: place · E: inventory · C: craft · G: grapple · Shift: glide · 1–8: hotbar
 </div>
 
 <div id="hotbar"></div>
@@ -219,7 +219,6 @@ let authToken=null, accountState=null;
 let worldEntered=false;
 let appearance={shirt:"#3b82f6",pants:"#34445f",skin:"#d9a078",hair:"#49301f"};
 let remoteTargets=Object.create(null);
-let animals=[];
 let swingUntil=0;
 let lastAttackAt=0;
 const pendingPickups=new Set();
@@ -931,7 +930,6 @@ drops=d.drops||[];
 structures=d.structures||{};
 trees=d.trees||[];
 berryBushes=d.berryBushes||[];
-animals=d.animals||[];
 skyCrystals=d.skyCrystals||[];
 me=players[myId];
 if(!me){notify("Player data was not received");return;}
@@ -958,8 +956,6 @@ notify("Welcome to Forgebuild. Your adventure starts with nothing.");
 });
 
 socket.on("playerJoin",p=>players[p.id]=p);
-socket.on("animalUpdate",a=>{if(!a)return;const i=animals.findIndex(x=>x.id===a.id);if(i<0)animals.push(a);else animals[i]=a;});
-socket.on("animalRemove",id=>animals=animals.filter(a=>a.id!==id));
 socket.on("playerHealth",d=>{if(d?.id===myId){hp=Math.max(0,d.hp);document.querySelector("#hp").textContent=hp;}else if(players[d?.id])players[d.id].hp=d.hp;});
 socket.on("attackResult",result=>{
   if(result?.hit)notify("Sword hit!");
@@ -1107,6 +1103,14 @@ function tileAt(px,py){
 return {x:Math.floor(px/TILE),y:Math.floor(py/TILE)};
 }
 
+function playerInWater(){
+if(!me)return false;
+const left=Math.floor((me.x+3)/TILE),right=Math.floor((me.x+PLAYER_W-3)/TILE);
+const top=Math.floor((me.y+3)/TILE),bottom=Math.floor((me.y+PLAYER_H-3)/TILE);
+for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++)if(world[y]?.[x]===17)return true;
+return false;
+}
+
 function solidAt(tx,ty){
 if(tx<0||tx>=W||ty<0)return false;
 if(ty>=H)return true;
@@ -1137,7 +1141,10 @@ function getBlockBreakTime(tile){
 const base=({1:0.35,2:0.55,3:1.45,4:1.8,8:1.05,9:0.8,10:1.4,11:2.1,12:2.2,13:2.5,14:2.8,15:3.0,18:3.2})[tile]??0.7;
 const tool=hotbar[selected]?.item;
 const tiers={wood_pick:1,stone_pick:2,copper_pick:3,iron_pick:4,diamond_pick:5,emerald_pick:6};
+const required=({3:1,4:2,10:1,11:2,12:4,13:4,14:5,15:5,18:6})[tile]||0;
+const toolTier=tiers[tool]||0;
 let multiplier=tiers[tool]?Math.max(0.22,1-tiers[tool]*0.12):1;
+if(required&&toolTier<required)multiplier*=3.5;
 if(tool==="wood_axe"&&(tile===8||tile===9))multiplier=0.28;
 if(tool==="wood_shovel"&&(tile===1||tile===2))multiplier=0.3;
 if(tool==="wood_hoe"&&tile===2)multiplier=0.45;
@@ -1277,8 +1284,7 @@ const tile=world[t.y]?.[t.x];
 if(tile){
 const tool=hotbar[selected]?.item;
 const tiers={wood_pick:1,stone_pick:2,copper_pick:3,iron_pick:4,diamond_pick:5,emerald_pick:6};
-const required=({3:1,4:2,10:1,11:2,12:4,13:4,14:5,15:5,18:6})[tile]||0;
-if(required>(tiers[tool]||0)){notify(tile===18?"Only an Emerald Pickaxe can break this crystal.":"You need a stronger pickaxe for this ore.");return;}
+if(tile===18&&tool!=="emerald_pick"){notify("Only an Emerald Pickaxe can break this crystal.");return;}
 if(tile===16||tile===17){notify("That material cannot be mined.");return;}
 startMining(t,tile);
 return;
@@ -1504,11 +1510,24 @@ camera.x=Math.round(camera.x+(targetCameraX-camera.x)*0.18);
 camera.y=Math.round(camera.y+(targetCameraY-camera.y)*0.18);
 ctx.clearRect(0,0,w,h);
 
-const sky=ctx.createLinearGradient(0,0,0,h);
-sky.addColorStop(0,"#78c8e5");
-sky.addColorStop(1,"#d9eff0");
-ctx.fillStyle=sky;
-ctx.fillRect(0,0,w,h);
+const playerTileY=Math.floor((me.y+PLAYER_H/2)/TILE);
+const playerTileX=Math.max(0,Math.min(W-1,Math.floor((me.x+PLAYER_W/2)/TILE)));
+let surfaceY=27;
+for(let row=1;row<H;row++){if(world[row]?.[playerTileX]===1){surfaceY=row;break;}}
+const underground=playerTileY>surfaceY;
+if(underground){
+  ctx.fillStyle="#654a35";ctx.fillRect(0,0,w,h);
+  const seedX=Math.floor(camera.x/96),seedY=Math.floor(camera.y/96);
+  for(let gy=-1;gy<Math.ceil(h/48)+1;gy++)for(let gx=-1;gx<Math.ceil(w/48)+1;gx++){
+    const hash=Math.abs(Math.sin((gx+seedX)*127.1+(gy+seedY)*311.7)*43758.5453);
+    if(hash>.54){ctx.fillStyle=hash>.82?"#77736b":"#806044";ctx.fillRect(gx*48-(camera.x%48),gy*48-(camera.y%48),48,48);}
+    if(hash<.18){ctx.fillStyle="#4e4a45";ctx.fillRect(gx*48+14-(camera.x%48),gy*48+10-(camera.y%48),20,14);}
+  }
+}else{
+  const sky=ctx.createLinearGradient(0,0,0,h);
+  sky.addColorStop(0,"#78c8e5");sky.addColorStop(1,"#d9eff0");
+  ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+}
 
 const sx=Math.max(0,Math.floor(camera.x/TILE));
 const sy=Math.max(0,Math.floor(camera.y/TILE));
@@ -1521,7 +1540,8 @@ const t=world[y]?.[x];
 if(!t)continue;
 const px=x*TILE-camera.x,py=y*TILE-camera.y;
 ctx.fillStyle=tileColors[t]||"#777";
-ctx.fillRect(px,py,TILE,TILE);
+if(t===17){ctx.globalAlpha=0.76;ctx.fillRect(px,py,TILE,TILE);ctx.globalAlpha=1;}
+else ctx.fillRect(px,py,TILE,TILE);
 ctx.strokeStyle="#0002";
 ctx.strokeRect(px,py,TILE,TILE);
 if(t===4){ctx.fillStyle="#ffb36b";ctx.fillRect(px+10,py+10,10,10);}
@@ -1567,12 +1587,6 @@ if(s.kind==="build_table"){
 }
 }
 
-for(const a of animals){
- const ax=a.x-camera.x,ay=a.y-camera.y;
- ctx.fillStyle="#b98a58";ctx.fillRect(ax-9,ay-7,19,13);ctx.fillRect(ax-6,ay-12,12,8);
- ctx.fillStyle="#4b3325";ctx.fillRect(ax-7,ay-14,4,5);ctx.fillRect(ax+3,ay-14,4,5);
- ctx.fillStyle="#172033";ctx.fillRect(ax+3,ay-9,2,2);
-}
 
 for(const d of drops){
 if(d.item==="build_table"){drawBuildTable(d.x-camera.x-10,d.y-camera.y-10);}
@@ -1660,13 +1674,16 @@ for(const [id,target] of Object.entries(remoteTargets)){
 
 const left=!!(keys.a||keys.arrowleft);
 const right=!!(keys.d||keys.arrowright);
-const jump=!!(keys[" "]||keys.w||keys.arrowup);
-const desiredVx=(Number(right)-Number(left))*220;
-me.vx+=(desiredVx-me.vx)*Math.min(1,dt*12);
+const inWater=playerInWater();
+const swimUp=!!keys.w;
+const jump=!!(keys[" "]||keys.arrowup);
+const desiredVx=(Number(right)-Number(left))*(inWater?145:220);
+me.vx+=(desiredVx-me.vx)*Math.min(1,dt*(inWater?7:12));
 if(left)facing=-1;
 if(right)facing=1;
 
-if(jump&&me.onGround){me.vy=-375;me.onGround=false;}
+if(inWater&&swimUp){me.vy=Math.max(-230,me.vy-520*dt);}
+else if(jump&&me.onGround){me.vy=-375;me.onGround=false;}
 gliding=!!(keys.shift&&countItem("glider")>0);
 
 if(grapple){
@@ -1677,22 +1694,23 @@ me.vy+=dy/(dist||1)*500*dt;
 if(dist<30)grapple=null;
 }
 
-me.vy+=(gliding?450:1100)*dt;
-if(gliding)me.vy=Math.min(me.vy,110);
-me.vy=Math.min(me.vy,750);
+if(inWater){
+  me.vy+=(swimUp?-180:260)*dt;
+  me.vy*=Math.max(0,1-2.2*dt);
+  me.vy=Math.max(-230,Math.min(me.vy,190));
+}else{
+  me.vy+=(gliding?450:1100)*dt;
+  if(gliding)me.vy=Math.min(me.vy,110);
+  me.vy=Math.min(me.vy,750);
+}
 me.onGround=false;
 const incomingFallSpeed=me.vy;
 movePlayer(me.vx*dt,me.vy*dt);
-if(me.onGround&&incomingFallSpeed>560){
+const landedInWater=playerInWater();
+if(me.onGround&&incomingFallSpeed>560&&!landedInWater){
   takeDamage(Math.ceil((incomingFallSpeed-560)/24)+4);
 }
 
-for(const a of animals){
- const ax=a.x-camera.x,ay=a.y-camera.y;
- ctx.fillStyle="#b98a58";ctx.fillRect(ax-9,ay-7,19,13);ctx.fillRect(ax-6,ay-12,12,8);
- ctx.fillStyle="#4b3325";ctx.fillRect(ax-7,ay-14,4,5);ctx.fillRect(ax+3,ay-14,4,5);
- ctx.fillStyle="#172033";ctx.fillRect(ax+3,ay-9,2,2);
-}
 
 for(const d of drops){
   if(!pendingPickups.has(d.id)&&Math.hypot(d.x-(me.x+12),d.y-(me.y+15))<35&&canFitItem(d.item,d.amount||1)){
