@@ -202,7 +202,7 @@ const TILE=32,W=180,H=90;
 const PLAYER_W=24,PLAYER_H=30;
 const MAX_STACK=64;
 
-let world=[],players={},drops=[],structures={},trees=[],berryBushes=[];
+let world=[],players={},drops=[],structures={},trees=[],berryBushes=[],skyCrystals=[];
 let me=null,myId=null;
 let camera={x:0,y:0};
 let keys={};
@@ -239,13 +239,17 @@ helmet:null,chest:null,legs:null,boots:null
 const items={
 grass:["🌱","Grass"],dirt:["🟫","Dirt"],stone:["🪨","Stone"],wood:["🪵","Wood"],
 plank:["🪵","Planks"],sticks:["🪵","Sticks"],fiber:["🌿","Fiber"],berries:["🫐","Berries"],rope:["🪢","Rope"],
-copper_ore:["🟠","Copper ore"],copper_ingot:["🟧","Copper ingot"],iron_ore:["⚙️","Iron ore"],iron_ingot:["🔩","Iron ingot"],
+copper_ore:["🟠","Copper ore"],copper_ingot:["🟧","Copper ingot"],iron_ore:["⚙️","Iron ore"],iron_ingot:["🔩","Iron ingot"],gold_ore:["🟨","Gold ore"],gold_ingot:["🟡","Gold ingot"],coal:["⚫","Coal"],diamond:["💎","Diamond"],emerald:["🟩","Emerald"],obsidian:["🟪","Obsidian"],
 crystal:["💎","Sky crystal"],star_shard:["✨","Star shard"],leather:["🟤","Leather"],gel:["🟢","Jelly"],
 wood_sword:["🗡️","Wooden sword"],wood_pick:["⛏️","Wooden pickaxe"],wood_shovel:["🪏","Wooden shovel"],wood_hoe:["🔨","Wooden hoe"],wood_axe:["🪓","Wooden axe"],
-stone_pick:["⛏️","Stone pickaxe"],copper_sword:["🗡️","Copper sword"],
+stone_pick:["⛏️","Stone pickaxe"],copper_pick:["⛏️","Copper pickaxe"],iron_pick:["⛏️","Iron pickaxe"],diamond_pick:["⛏️","Diamond pickaxe"],emerald_pick:["⛏️","Emerald pickaxe"],copper_sword:["🗡️","Copper sword"],
 grappling_hook:["🪝","Grappling hook"],glider:["🪂","Cloud glider"],
 wood_helmet:["🪖","Wood helmet"],wood_chest:["🦺","Wood chestplate"],wood_legs:["🩳","Wood leggings"],wood_boots:["🥾","Wood boots"],
-lantern:["🏮","Glow lantern"],campfire:["🔥","Campfire"],build_table:["🛠️","Build Table"],workbench:["🛠️","Workbench"],
+iron_helmet:["🪖","Iron helmet"],iron_chest:["🦺","Iron chestplate"],iron_legs:["🩳","Iron leggings"],iron_boots:["🥾","Iron boots"],
+gold_helmet:["🪖","Gold helmet"],gold_chest:["🦺","Gold chestplate"],gold_legs:["🩳","Gold leggings"],gold_boots:["🥾","Gold boots"],
+diamond_helmet:["🪖","Diamond helmet"],diamond_chest:["🦺","Diamond chestplate"],diamond_legs:["🩳","Diamond leggings"],diamond_boots:["🥾","Diamond boots"],
+emerald_helmet:["🪖","Emerald helmet"],emerald_chest:["🦺","Emerald chestplate"],emerald_legs:["🩳","Emerald leggings"],emerald_boots:["🥾","Emerald boots"],
+lantern:["🏮","Glow lantern"],campfire:["🔥","Campfire"],build_table:["🛠️","Build Table"],workbench:["🛠️","Workbench"],smelter:["🔥","Smelter"],
 wall:["🧱","Wall"],platform:["🪵","Platform"],healing_potion:["🧪","Healing tonic"],storm_bow:["🏹","Storm bow"],wind_totem:["🌪️","Wind totem"],void_blink:["🌀","Void blink"]
 };
 
@@ -258,8 +262,14 @@ const recipes=[
 ["wood_hoe","Wooden hoe",{plank:2,sticks:2},1,"basic"],
 ["wood_axe","Wooden axe",{plank:3,sticks:2},1,"basic"],
 ["stone_pick","Stone pickaxe",{wood:2,stone:8},1,"basic"],
-["copper_ingot","Copper ingot",{copper_ore:2},1,"table"],
-["iron_ingot","Iron ingot",{iron_ore:2},1,"table"],
+["copper_pick","Copper pickaxe",{copper_ingot:3,wood:2},1,"table"],
+["iron_pick","Iron pickaxe",{copper_ingot:3,wood:2},1,"table"],
+["diamond_pick","Diamond pickaxe",{diamond:3,wood:2},1,"table"],
+["emerald_pick","Emerald pickaxe",{emerald:3,diamond:1,wood:2},1,"table"],
+["smelter","Smelter",{stone:12,wood:4,coal:4},1,"table"],
+["copper_ingot","Copper ingot",{copper_ore:1,coal:1},1,"smelter"],
+["iron_ingot","Iron ingot",{iron_ore:1,coal:1},1,"smelter"],
+["gold_ingot","Gold ingot",{gold_ore:1,coal:1},1,"smelter"],
 ["copper_sword","Copper sword",{copper_ingot:4,wood:2},1,"table"],
 ["grappling_hook","Grappling hook",{iron_ingot:2,rope:4},1,"table"],
 ["glider","Cloud glider",{fiber:8,rope:3,wood:4,crystal:1},1,"table"],
@@ -272,9 +282,8 @@ const recipes=[
 ];
 
 const tileColors={
-1:"#58a65c",2:"#936744",3:"#8794a5",
-4:"#d17a42",5:"#343b4d",6:"#b48a57",
-7:"#6b8fb5",8:"#80512f",9:"#b98550"
+1:"#58a65c",2:"#936744",3:"#8794a5",4:"#d17a42",5:"#343b4d",6:"#b48a57",7:"#6b8fb5",8:"#80512f",9:"#b98550",
+10:"#292d35",11:"#a7aeb5",12:"#d9ad35",13:"#4bd8e8",14:"#38b86a",15:"#29213f",16:"#f06a24",17:"#4badd8",18:"#9a70ff"
 };
 
 function resize(){
@@ -397,6 +406,10 @@ Math.hypot((s.x*TILE+16)-(me.x+12),(s.y*TILE+16)-(me.y+15))<TILE*6
 );
 }
 
+function hasSmelterNearby(){
+if(!me)return false;
+return Object.values(structures).some(s=>s&&s.kind==="smelter"&&Math.hypot((s.x*TILE+16)-(me.x+12),(s.y*TILE+16)-(me.y+15))<TILE*6);
+}
 function stackHTML(stack){
 if(!stack)return "";
 return `${itemIcon(stack.item)}${stack.count>1?`<span class="count">${stack.count}</span>`:""}`;
@@ -438,8 +451,9 @@ hasBuildTableNearby()?"Build Table nearby: advanced recipes unlocked. Make stick
 document.querySelector("#recipes").innerHTML=
 recipes.map(([id,name,cost,n,level])=>{
 const needsTable=level==="table"&&!hasBuildTableNearby();
-const ready=hasItems(cost)&&!needsTable;
-const requirement=needsTable?"Requires nearby Build Table":Object.entries(cost).map(([k,v])=>`${itemName(k)} ×${v}`).join(", ");
+const needsSmelter=level==="smelter"&&!hasSmelterNearby();
+const ready=hasItems(cost)&&!needsTable&&!needsSmelter;
+const requirement=needsSmelter?"Requires nearby Smelter":needsTable?"Requires nearby Build Table":Object.entries(cost).map(([k,v])=>`${itemName(k)} ×${v}`).join(", ");
 return `<div class="line"><span>${itemIcon(id)} ${name}<br><small class="muted">${requirement}</small></span><button ${ready?"":"disabled"} onclick="craftItem('${id}')">Make</button></div>`;
 }).join("");
 
@@ -575,23 +589,28 @@ function moveStack(fromArea,fromIndex,toArea,toIndex){
 }
 
 function getTableCraftRecipe(){
-  const patterns=[
-    {id:"wood_helmet",name:"Wood helmet",amount:1,pattern:["PPP","P.P","..."]},
-    {id:"wood_chest",name:"Wood chestplate",amount:1,pattern:["P.P","PPP","PPP"]},
-    {id:"wood_legs",name:"Wood leggings",amount:1,pattern:["PPP","P.P","P.P"]},
-    {id:"wood_boots",name:"Wood boots",amount:1,pattern:["P.P","P.P","..."]}
-  ];
-  const grid=tableCraftSlots.map(s=>s?.item==="plank"&&s.count>0?"P":".");
+  const patterns=[];
+  for(const material of ["plank","iron_ingot","gold_ingot","diamond","emerald"]){
+    const prefix=material==="iron_ingot"?"iron":material==="gold_ingot"?"gold":material==="plank"?"wood":material;
+    const symbol=material;
+    patterns.push(
+      {id:prefix+"_helmet",name:prefix+" helmet",material:symbol,pattern:["MMM","M.M","..."]},
+      {id:prefix+"_chest",name:prefix+" chestplate",material:symbol,pattern:["M.M","MMM","MMM"]},
+      {id:prefix+"_legs",name:prefix+" leggings",material:symbol,pattern:["MMM","M.M","M.M"]},
+      {id:prefix+"_boots",name:prefix+" boots",material:symbol,pattern:["M.M","M.M","..."]}
+    );
+  }
+  const grid=tableCraftSlots.map(s=>s?.count>0?s.item:".");
   for(const recipe of patterns){
     for(let oy=0;oy<=3-recipe.pattern.length;oy++)for(let ox=0;ox<=3-recipe.pattern[0].length;ox++){
       let ok=true,used=[];
       for(let y=0;y<3;y++)for(let x=0;x<3;x++){
         const ch=(y>=oy&&y<oy+3)?recipe.pattern[y-oy][x-ox]||".":".";
         const actual=grid[y*3+x];
-        if(ch==="P"){if(actual!=="P")ok=false;else used.push(y*3+x);}
-        else if(actual==="P")ok=false;
+        if(ch==="M"){if(actual!==recipe.material)ok=false;else used.push(y*3+x);}
+        else if(actual!==".")ok=false;
       }
-      if(ok)return [recipe.id,recipe.name,{plank:used.length},recipe.amount,"table","shaped",used];
+      if(ok)return [recipe.id,recipe.name,{[recipe.material]:used.length},1,"table","shaped",used];
     }
   }
   for(let col=0;col<3;col++)for(let row=0;row<2;row++){
@@ -637,8 +656,10 @@ function craftItem(id){
   const recipe=recipes.find(r=>r[0]===id);
   if(!recipe||!hasItems(recipe[2]))return;
   if(recipe[4]==="table"&&!hasBuildTableNearby()){
-    notify("You need to be near a placed Build Table");
-    return;
+    notify("You need to be near a placed Build Table"); return;
+  }
+  if(recipe[4]==="smelter"&&!hasSmelterNearby()){
+    notify("You need to use a placed Smelter to process ore."); return;
   }
   if(!canFitItem(id,recipe[3])){
     notify("Inventory full! Make room before crafting.");
@@ -911,6 +932,7 @@ structures=d.structures||{};
 trees=d.trees||[];
 berryBushes=d.berryBushes||[];
 animals=d.animals||[];
+skyCrystals=d.skyCrystals||[];
 me=players[myId];
 if(!me){notify("Player data was not received");return;}
 accountState=d.savedState||accountState||{};
@@ -957,6 +979,10 @@ if(d.by===myId&&d.drop)awardXP(2);
 });
 
 socket.on("treeRemove",id=>trees=trees.filter(t=>t.id!==id));
+socket.on("skyCrystalSpawn",c=>{if(c&&!skyCrystals.some(x=>x.id===c.id))skyCrystals.push(c);});
+socket.on("skyCrystalUpdate",c=>{if(!c)return;const i=skyCrystals.findIndex(x=>x.id===c.id);if(i>=0)skyCrystals[i]=c;});
+socket.on("skyCrystalRemove",id=>skyCrystals=skyCrystals.filter(c=>c.id!==id));
+socket.on("mineDenied",message=>notify(message));
 socket.on("treeGrow",tree=>{if(tree&&!trees.some(t=>t.id===tree.id))trees.push(tree);});
 
 socket.on("berryBushUpdate",bush=>{
@@ -1084,8 +1110,8 @@ return {x:Math.floor(px/TILE),y:Math.floor(py/TILE)};
 function solidAt(tx,ty){
 if(tx<0||tx>=W||ty<0)return false;
 if(ty>=H)return true;
-if(world[ty]?.[tx])return true;
-return Object.values(structures).some(s=>s&&s.kind==="build_table"&&s.x===tx&&s.y===ty);
+if(world[ty]?.[tx] && world[ty][tx]!==16 && world[ty][tx]!==17)return true;
+return Object.values(structures).some(s=>s&&["build_table","smelter"].includes(s.kind)&&s.x===tx&&s.y===ty);
 }
 
 function treeAt(wx,wy){
@@ -1108,11 +1134,11 @@ return berryBushes.find(bush=>
 }
 
 function getBlockBreakTime(tile){
-const base=({1:0.35,2:0.55,3:1.45,4:1.8,8:1.05,9:0.8})[tile]??0.7;
+const base=({1:0.35,2:0.55,3:1.45,4:1.8,8:1.05,9:0.8,10:1.4,11:2.1,12:2.2,13:2.5,14:2.8,15:3.0,18:3.2})[tile]??0.7;
 const tool=hotbar[selected]?.item;
-let multiplier=1;
+const tiers={wood_pick:1,stone_pick:2,copper_pick:3,iron_pick:4,diamond_pick:5,emerald_pick:6};
+let multiplier=tiers[tool]?Math.max(0.22,1-tiers[tool]*0.12):1;
 if(tool==="wood_axe"&&(tile===8||tile===9))multiplier=0.28;
-if((tool==="wood_pick"||tool==="stone_pick")&&(tile===3||tile===4||tile===5))multiplier=tool==="stone_pick"?0.28:0.55;
 if(tool==="wood_shovel"&&(tile===1||tile===2))multiplier=0.3;
 if(tool==="wood_hoe"&&tile===2)multiplier=0.45;
 return base*multiplier;
@@ -1169,7 +1195,7 @@ if(mining.elapsed>=mining.duration&&!mining.sent){
 mining.sent=true;
 if(mining.treeId)socket.emit("breakTree",mining.treeId);
 else if(mining.structureKey)socket.emit("breakStructure",{x:mining.x,y:mining.y});
-else socket.emit("break",{x:mining.x,y:mining.y});
+else { socket.emit("hotbar:sync",hotbar); socket.emit("break",{x:mining.x,y:mining.y,slot:selected}); }
 stopMining();
 }
 }
@@ -1201,6 +1227,13 @@ const wx=mouse.x+camera.x,wy=mouse.y+camera.y;
 const t=tileAt(wx,wy);
 if(Math.hypot(wx-(me.x+12),wy-(me.y+15))>170)return;
 
+const skyCrystal=skyCrystals.find(c=>Math.abs(wx-c.x)<20&&Math.abs(wy-c.y)<22);
+if(skyCrystal){
+  if(hotbar[selected]?.item!=="emerald_pick"){notify("Only an Emerald Pickaxe can break a Sky Crystal.");return;}
+  socket.emit("hotbar:sync",hotbar);
+  socket.emit("breakSkyCrystal",{id:skyCrystal.id,slot:selected});
+  return;
+}
 const tree=treeAt(wx,wy);
 if(tree){
 const axe=hotbar[selected]?.item==="wood_axe";
@@ -1227,6 +1260,14 @@ if(bush){
 }
 
 const structure=structures[`${t.x},${t.y}`];
+if(structure?.kind==="smelter"){
+  const distance=Math.hypot(t.x*TILE+16-(me.x+12),t.y*TILE+16-(me.y+15));
+  if(distance>TILE*6){notify("Move closer to the Smelter!");return;}
+  document.querySelector("#craft").style.display="block";
+  craftOpen=true;
+  document.querySelector("#craft h3").textContent="🔥 Smelter Recipes";
+  renderUI();notify("Smelter opened. Use coal with ore to make ingots.");return;
+}
 if(structure?.kind==="build_table"){
   startStructureMining(t.x,t.y);
   return;
@@ -1234,6 +1275,11 @@ if(structure?.kind==="build_table"){
 
 const tile=world[t.y]?.[t.x];
 if(tile){
+const tool=hotbar[selected]?.item;
+const tiers={wood_pick:1,stone_pick:2,copper_pick:3,iron_pick:4,diamond_pick:5,emerald_pick:6};
+const required=({3:1,4:1,10:1,11:4,12:4,13:4,14:5,15:5,18:6})[tile]||0;
+if(required>(tiers[tool]||0)){notify(tile===18?"Only an Emerald Pickaxe can break this crystal.":"You need a stronger pickaxe for this ore.");return;}
+if(tile===16||tile===17){notify("That material cannot be mined.");return;}
 startMining(t,tile);
 return;
 }
@@ -1261,7 +1307,7 @@ renderUI();
 return;
 }
 
-if(["campfire","build_table","workbench","lantern","wind_totem"].includes(item)&&stack?.count){
+if(["campfire","build_table","workbench","smelter","lantern","wind_totem"].includes(item)&&stack?.count){
 if(world[t.y]?.[t.x]||structures[`${t.x},${t.y}`]){notify("That space is occupied!");return;}
 if(t.x*TILE<me.x+PLAYER_W&& (t.x+1)*TILE>me.x && t.y*TILE<me.y+PLAYER_H && (t.y+1)*TILE>me.y){notify("You cannot place a block inside yourself!");return;}
 requestPlacement("structure",{kind:item,x:t.x,y:t.y},item);
@@ -1285,7 +1331,7 @@ const stack=hotbar[selected];
 const item=stack?.item;
 if(Math.hypot(wx-me.x,wy-me.y)>150)return;
 
-if(["campfire","build_table","workbench","lantern","wind_totem"].includes(item)&&stack?.count){
+if(["campfire","build_table","workbench","smelter","lantern","wind_totem"].includes(item)&&stack?.count){
 if(world[t.y]?.[t.x]||structures[`${t.x},${t.y}`]){notify("That space is occupied!");return;}
 if(t.x*TILE<me.x+PLAYER_W&& (t.x+1)*TILE>me.x && t.y*TILE<me.y+PLAYER_H && (t.y+1)*TILE>me.y){notify("You cannot place a block inside yourself!");return;}
 requestPlacement("structure",{kind:item,x:t.x,y:t.y},item);
@@ -1434,6 +1480,11 @@ function drawStructure(kind,px,py){
     ctx.fillStyle="#d5a54c";ctx.fillRect(px+8,py+7,16,20);
     ctx.fillStyle="#ffe58b";ctx.fillRect(px+11,py+10,10,14);
     ctx.fillStyle="#8d642f";ctx.fillRect(px+6,py+6,20,3);ctx.fillRect(px+6,py+26,20,3);
+  }else if(kind==="smelter"){
+    ctx.fillStyle="#555d69";ctx.fillRect(px+4,py+7,24,23);
+    ctx.fillStyle="#242b35";ctx.fillRect(px+8,py+12,16,12);
+    ctx.fillStyle="#f08a36";ctx.fillRect(px+12,py+17,8,6);
+    ctx.fillStyle="#b8c0ca";ctx.fillRect(px+10,py+3,12,5);
   }else if(kind==="wind_totem"){
     ctx.fillStyle="#765338";ctx.fillRect(px+14,py+8,4,24);
     ctx.fillStyle="#6cc5d7";ctx.fillRect(px+5,py+5,22,4);ctx.fillRect(px+14,py+1,4,22);
@@ -1474,9 +1525,25 @@ ctx.fillRect(px,py,TILE,TILE);
 ctx.strokeStyle="#0002";
 ctx.strokeRect(px,py,TILE,TILE);
 if(t===4){ctx.fillStyle="#ffb36b";ctx.fillRect(px+10,py+10,10,10);}
+if(t===10){ctx.fillStyle="#080a0d";ctx.fillRect(px+5,py+8,7,6);ctx.fillRect(px+19,py+18,8,7);}
+if(t===11){ctx.fillStyle="#d8e0e7";ctx.fillRect(px+7,py+8,8,7);ctx.fillRect(px+19,py+19,7,6);}
+if(t===12){ctx.fillStyle="#ffe06a";ctx.fillRect(px+7,py+7,9,8);ctx.fillRect(px+19,py+18,8,7);}
+if(t===13){ctx.fillStyle="#9affff";ctx.fillRect(px+9,py+6,12,17);}
+if(t===14){ctx.fillStyle="#a5ffd0";ctx.fillRect(px+8,py+8,15,14);}
+if(t===15){ctx.fillStyle="#594b78";ctx.fillRect(px+5,py+5,22,22);}
+if(t===16){ctx.fillStyle="#ffb347";ctx.fillRect(px+3,py+7,26,18);ctx.fillStyle="#ffdf74";ctx.fillRect(px+9,py+11,12,7);}
+if(t===17){ctx.fillStyle="#8be0f5";ctx.fillRect(px+1,py+4,30,9);ctx.fillStyle="#d1f7ff";ctx.fillRect(px+4,py+6,9,2);}
+if(t===18){ctx.fillStyle="#d8c0ff";ctx.fillRect(px+10,py+4,12,24);ctx.fillStyle="#ffffff";ctx.fillRect(px+13,py+8,4,8);}
 if(t===8){ctx.fillStyle="#a87543";ctx.fillRect(px+5,py+4,22,24);ctx.fillStyle="#684126";ctx.fillRect(px+10,py+4,3,24);ctx.fillRect(px+22,py+4,2,24);}
 if(t===9){ctx.fillStyle="#d19a5d";ctx.fillRect(px+2,py+3,28,7);ctx.fillRect(px+2,py+13,28,7);ctx.fillRect(px+2,py+23,28,7);ctx.strokeStyle="#704321";ctx.strokeRect(px+2,py+3,28,27);}
 }
+}
+
+for(const crystal of skyCrystals){
+  const cx=crystal.x-camera.x,cy=crystal.y-camera.y;
+  ctx.fillStyle="#8c5cff";ctx.fillRect(cx-7,cy-13,14,25);
+  ctx.fillStyle="#e4d5ff";ctx.fillRect(cx-3,cy-9,5,10);
+  ctx.fillStyle="#542fa1";ctx.fillRect(cx-10,cy+8,20,4);
 }
 
 for(const tree of trees){
@@ -1535,12 +1602,13 @@ ctx.fillStyle=skin;ctx.fillRect(px+4,py+6,16,10);
 ctx.fillStyle="#172033";ctx.fillRect(px+8,py+10,2,2);ctx.fillRect(px+15,py+10,2,2);
 ctx.fillStyle=shirt;ctx.fillRect(px+2,py+16,20,9);ctx.fillRect(px,py+17,4,9);ctx.fillRect(px+20,py+17,4,9);
 const pg=p.gear||{};
-if(pg.chest==="wood_chest"){ctx.fillStyle="#986333";ctx.fillRect(px+2,py+15,20,11);ctx.fillStyle="#c18a50";ctx.fillRect(px+4,py+17,16,2);}
-if(pg.helmet==="wood_helmet"){ctx.fillStyle="#986333";ctx.fillRect(px+2,py-2,20,8);ctx.fillRect(px+1,py+3,22,3);ctx.fillStyle="#c18a50";ctx.fillRect(px+5,py-1,14,2);}
+const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43cbd6",emerald:"#35a96c"})[String(id||"").split("_")[0]]||"#986333";
+if(pg.chest){ctx.fillStyle=armorColor(pg.chest);ctx.fillRect(px+2,py+15,20,11);ctx.fillStyle="#c18a50";ctx.fillRect(px+4,py+17,16,2);}
+if(pg.helmet){ctx.fillStyle=armorColor(pg.helmet);ctx.fillRect(px+2,py-2,20,8);ctx.fillRect(px+1,py+3,22,3);ctx.fillStyle="#c18a50";ctx.fillRect(px+5,py-1,14,2);}
 ctx.fillStyle=pants;ctx.fillRect(px+4,py+25,7,4);ctx.fillRect(px+13,py+25,7,4);
 ctx.fillStyle="#30251e";ctx.fillRect(px+3,py+28,8,2);ctx.fillRect(px+13,py+28,8,2);
-if(pg.legs==="wood_legs"){ctx.fillStyle="#986333";ctx.fillRect(px+4,py+24,7,6);ctx.fillRect(px+13,py+24,7,6);ctx.fillStyle="#c18a50";ctx.fillRect(px+5,py+25,2,3);ctx.fillRect(px+14,py+25,2,3);}
-if(pg.boots==="wood_boots"){ctx.fillStyle="#6b4326";ctx.fillRect(px+2,py+28,10,3);ctx.fillRect(px+12,py+28,10,3);ctx.fillStyle="#c18a50";ctx.fillRect(px+4,py+28,4,1);ctx.fillRect(px+14,py+28,4,1);}
+if(pg.legs){ctx.fillStyle=armorColor(pg.legs);ctx.fillRect(px+4,py+24,7,6);ctx.fillRect(px+13,py+24,7,6);ctx.fillStyle="#c18a50";ctx.fillRect(px+5,py+25,2,3);ctx.fillRect(px+14,py+25,2,3);}
+if(pg.boots){ctx.fillStyle=armorColor(pg.boots);ctx.fillRect(px+2,py+28,10,3);ctx.fillRect(px+12,py+28,10,3);ctx.fillStyle="#c18a50";ctx.fillRect(px+4,py+28,4,1);ctx.fillRect(px+14,py+28,4,1);}
 const isLocal=p.id===myId;
 const held=isLocal?hotbar[selected]?.item:null;
 if(held){ctx.font="15px sans-serif";ctx.textAlign="center";const attackPose=isLocal&&performance.now()<swingUntil;ctx.save();if(attackPose){ctx.translate(px+12,py+19);ctx.rotate((p.facing??facing)>0?-0.9:0.9);ctx.fillText(items[held]?.[0]||"📦",(p.facing??facing)*17,0);}else ctx.fillText(items[held]?.[0]||"📦",px+((p.facing??facing)>0?27:-3),py+22);ctx.restore();}
