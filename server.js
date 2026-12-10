@@ -388,81 +388,39 @@ function decorateUnderground() {
 decorateUnderground();
 
 // ======================================================
-// SURFACE POOLS AND LIGHTWEIGHT FLUID FLOW
+// FIXED-HEIGHT WATER SOURCES (Y=31)
 // ======================================================
 
 const fluidFlow = new Map();
 function flowKey(x, y) { return `${x},${y}`; }
 
 function generateSurfacePools() {
-  // Pools are only generated at Y=31 or lower. They occupy air cells only;
-  // sand forms the floor and shoreline by replacing surface grass/dirt/stone.
+  // Every water source begins on exactly row 31, and only in an air cell.
+  // The fluid simulation then lets it fall vertically into open space.
   for (let biomeIndex = 0; biomeIndex < 3; biomeIndex++) {
-    const left = biomeIndex * (W / 3) + 10;
-    const right = (biomeIndex + 1) * (W / 3) - 10;
+    const left = biomeIndex * (W / 3) + 12;
+    const right = (biomeIndex + 1) * (W / 3) - 12;
     let made = 0;
-    for (let attempt = 0; attempt < 90 && made < 3; attempt++) {
+    for (let attempt = 0; attempt < 220 && made < 2; attempt++) {
       const center = left + Math.floor(Math.random() * (right - left));
-      const centerSurface = surfaceAt(center);
-      const width = 2 + Math.floor(Math.random() * 2);
-      // Requiring the surface to be at least Y=32 keeps the water surface at Y>=31.
-      if (centerSurface < 32) continue;
+      const width = 1 + Math.floor(Math.random() * 2);
       let valid = true;
-      for (let dx = -width - 1; dx <= width + 1; dx++) {
+      for (let dx = -width; dx <= width; dx++) {
         const xx = center + dx;
-        if (xx <= left || xx >= right || surfaceAt(xx) < 32) { valid = false; break; }
+        if (xx <= left || xx >= right || world[31]?.[xx] !== 0) { valid = false; break; }
       }
       if (!valid) continue;
-      for (let dx = -width - 1; dx <= width + 1; dx++) {
+      for (let dx = -width; dx <= width; dx++) {
         const xx = center + dx;
-        const surface = surfaceAt(xx);
-        const inside = Math.abs(dx) <= width;
-        // Shoreline/floor sand is only painted over natural surface materials.
-        if ([1, 2, 3, 24].includes(world[surface]?.[xx])) world[surface][xx] = 24;
-        if (!inside) continue;
-        // Put a shallow water layer only into air cells at Y=31 or lower.
-        const waterY = surface - 1;
-        if (waterY >= 31 && world[waterY]?.[xx] === 0) {
-          world[waterY][xx] = 17;
-          if (fluidFlow.size < 260) fluidFlow.set(flowKey(xx, waterY), { type: 17, distance: 0 });
-        }
-        // Sand on the pool bottom; do not overwrite ore, structures, or bedrock.
-        const bottomY = surface;
-        if ([1, 2, 3, 24].includes(world[bottomY]?.[xx])) world[bottomY][xx] = 24;
+        const cold = biomeAt(xx) === "cold";
+        world[31][xx] = cold ? 25 : 17;
+        if (!cold) fluidFlow.set(flowKey(xx, 31), { type: 17, distance: 0 });
       }
       made++;
     }
   }
 }
 generateSurfacePools();
-
-function isFluidCovered(x, y) {
-  if (y <= 0) return true;
-  const above = world[y - 1]?.[x] || 0;
-  return (above !== 0 && above !== 16 && above !== 17) || !!structures[`${x},${y - 1}`];
-}
-
-function fluidTick() {
-  // Process a bounded batch. Water can spread sideways a short distance, but
-  // sand pool floors stop it draining through the terrain.
-  let processed = 0;
-  for (const [key, cell] of fluidFlow) {
-    if (processed++ >= 16) break;
-    fluidFlow.delete(key);
-    const [x, y] = key.split(',').map(Number);
-    if (world[y]?.[x] !== cell.type || isFluidCovered(x, y)) continue;
-    if (cell.distance >= 3 || fluidFlow.size >= 260) continue;
-    for (const dx of (Math.random() < 0.5 ? [-1, 1] : [1, -1])) {
-      const nx = x + dx;
-      if (nx < 1 || nx >= W - 1 || y < 31 || world[y]?.[nx] !== 0 || structures[`${nx},${y}`]) continue;
-      world[y][nx] = cell.type;
-      fluidFlow.set(flowKey(nx, y), { type: cell.type, distance: cell.distance + 1 });
-      io.emit('tileUpdate', { x: nx, y, tile: cell.type, fluid: true });
-      break;
-    }
-  }
-}
-setInterval(fluidTick, 700);
 
 // ======================================================
 // PLAYERS, INVENTORY, AND STRUCTURES
@@ -602,45 +560,29 @@ function makeDrop(x, y, item, amount, by) {
 }
 
 // ======================================================
-// FLUID HELPERS — process only active water cells, not the whole map
+// FALLING WATER — sources start at Y=31 and only flow downward
 // ======================================================
 
-function isFluidCovered(x, y) {
-  if (y <= 0) return true;
-  const above = world[y - 1]?.[x] || 0;
-  return (above !== 0 && above !== 16 && above !== 17) || !!structures[`${x},${y - 1}`];
-}
-
 function fluidTick() {
-  // Rotate a small batch through the active set to avoid scanning 75,000+ tiles.
-  const batch = Array.from(fluidFlow.entries()).slice(0, 48);
+  const batch = Array.from(fluidFlow.entries()).slice(0, 24);
   for (const [key, cell] of batch) {
     fluidFlow.delete(key);
     const [x, y] = key.split(',').map(Number);
-    if (world[y]?.[x] !== cell.type || isFluidCovered(x, y)) continue;
+    if (world[y]?.[x] !== 17) continue;
+    // Any water cell in the cold biome freezes in place, even if it is resting on ground.
+    if (biomeAt(x) === "cold") {
+      world[y][x] = 25;
+      io.emit('tileUpdate', { x, y, tile: 25, fluid: true, frozen: true });
+      continue;
+    }
     const below = y + 1;
-    let spread = false;
-    if (below < H - 5 && world[below][x] === 0 && !structures[`${x},${below}`]) {
-      world[below][x] = cell.type;
-      fluidFlow.set(flowKey(x, below), { type: cell.type, distance: cell.distance });
-      io.emit('tileUpdate', { x, y: below, tile: cell.type, fluid: true });
-      spread = true;
-    }
-    if (cell.distance < 5) {
-      for (const dx of (Math.random() < 0.5 ? [-1, 1] : [1, -1])) {
-        const nx = x + dx;
-        if (nx < 1 || nx >= W - 1 || world[y][nx] !== 0 || structures[`${nx},${y}`]) continue;
-        world[y][nx] = cell.type;
-        fluidFlow.set(flowKey(nx, y), { type: cell.type, distance: cell.distance + 1 });
-        io.emit('tileUpdate', { x: nx, y, tile: cell.type, fluid: true });
-        spread = true;
-        break;
-      }
-    }
-    if (spread && cell.distance < 5) fluidFlow.set(key, cell);
+    if (below >= H - 5 || world[below]?.[x] !== 0 || structures[`${x},${below}`]) continue;
+    world[below][x] = 17;
+    fluidFlow.set(flowKey(x, below), { type: 17, distance: 0 });
+    io.emit('tileUpdate', { x, y: below, tile: 17, fluid: true });
   }
 }
-setInterval(fluidTick, 1100);
+setInterval(fluidTick, 180);
 
 // ======================================================
 // SKY CRYSTALS
@@ -867,8 +809,8 @@ setInterval(() => {
       a.thinkAt = now + 1800 + Math.random() * 4200;
     }
     if (a.direction) {
-      const speed = a.type === "pig" ? 18 : a.type === "sheep" ? 14 : 12;
-      const nextX = a.x + a.direction * speed;
+      const speed = a.type === "pig" ? 34 : a.type === "sheep" ? 27 : 23;
+      const nextX = a.x + a.direction * speed * 0.1;
       const tx = clamp(Math.floor((nextX + 12) / TILE), 1, W - 2);
       const sy = findSurfaceY(tx);
       const safe = world[sy - 1]?.[tx] === 0 && ![16,17,25].includes(world[sy]?.[tx]);
@@ -878,7 +820,7 @@ setInterval(() => {
     a.y = animalGroundY(a);
   }
   io.emit("animalUpdate", animals);
-}, 1000);
+}, 100);
 
 function scheduleTreeRegrowth(x, y, height) {
   setTimeout(() => {
