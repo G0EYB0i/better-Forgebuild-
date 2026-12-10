@@ -12,7 +12,7 @@ const io = new Server(server, { pingInterval: 25000, pingTimeout: 20000 });
 app.use(express.json({ limit: "100kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
-const W = 420, H = 180, TILE = 32; // 3 distinct 140-tile biomes
+const W = 1000, H = 180, TILE = 32; // five 200-tile biomes
 const TREE_REGROW_TIME = 60000;
 const BERRY_REGROW_TIME = 45000;
 
@@ -206,10 +206,12 @@ app.post("/api/login", (req, res) => {
 // ======================================================
 
 function biomeAt(x) {
-  const third = W / 3;
-  if (x < third) return "normal";
-  if (x < third * 2) return "cold";
-  return "warm";
+  const width = W / 5;
+  if (x < width) return "normal";
+  if (x < width * 2) return "cold";
+  if (x < width * 3) return "warm";
+  if (x < width * 4) return "jungle";
+  return "savanna";
 }
 
 function surfaceAt(x) {
@@ -221,6 +223,8 @@ function surfaceAt(x) {
   );
   if (biome === "warm") return base + Math.floor(Math.sin(x * 0.16) * 3 + Math.sin(x * 0.043) * 2);
   if (biome === "cold") return base + Math.floor(Math.sin(x * 0.075) * 2);
+  if (biome === "jungle") return base + Math.floor(Math.sin(x * 0.13) * 4 + Math.sin(x * 0.031) * 3);
+  if (biome === "savanna") return base + Math.floor(Math.sin(x * 0.09) * 2);
   return base;
 }
 
@@ -230,10 +234,12 @@ function generateWorld() {
       const surface = surfaceAt(x);
       const biome = biomeAt(x);
       if (y < surface) return 0;
-      if (y === surface) return biome === "cold" ? 23 : biome === "warm" ? 24 : 1;
+      if (y === surface) return biome === "cold" ? 23 : biome === "warm" ? 24 : biome === "jungle" ? 26 : biome === "savanna" ? 27 : 1;
       if (y >= 175) return 5;
       const depth = y - surface;
       if (biome === "cold" && depth <= 2 && Math.random() < 0.62) return 2;
+      if (biome === "jungle" && depth <= 2 && Math.random() < 0.78) return 2;
+      if (biome === "savanna" && depth <= 4 && Math.random() < 0.42) return 2;
       if (biome === "warm") {
         // The hot biome has a deep sandy surface layer, with scattered dirt patches.
         if (depth <= 7 && Math.random() < 0.68) return 24;
@@ -457,7 +463,7 @@ const ITEM_IDS = new Set([
   "stone_pick", "copper_pick", "iron_pick",
   "diamond_pick", "emerald_pick",
   "copper_sword", "iron_sword", "gold_sword", "diamond_sword", "emerald_sword",
-  "grappling_hook", "glider",
+  "grappling_hook", "glider", "bucket", "water_bucket",
   "wood_helmet", "wood_chest", "wood_legs",
   "wood_boots",
   "iron_helmet", "iron_chest", "iron_legs",
@@ -576,52 +582,30 @@ function makeDrop(x, y, item, amount, by) {
 const skyCrystals = [];
 let nextSkyCrystalId = 1;
 
-function animateSkyCrystal(crystal, targetY) {
-  if (
-    !skyCrystals.includes(crystal) ||
-    crystal.y >= targetY
-  ) {
+function animateSkyCrystal(crystal) {
+  if (!skyCrystals.includes(crystal)) return;
+  const nextY = crystal.y + 7;
+  const tx = Math.floor(crystal.x / TILE);
+  const footTileY = Math.floor((nextY + 12) / TILE);
+  const tile = world[footTileY]?.[tx];
+  const blocked = footTileY >= H || (tile !== undefined && tile !== 0 && tile !== 16 && tile !== 17);
+  if (blocked) {
+    crystal.y = footTileY * TILE - 13;
+    crystal.landed = true;
+    io.emit("skyCrystalUpdate", crystal);
     return;
   }
-
-  crystal.y = Math.min(targetY, crystal.y + 9);
-
+  crystal.y = nextY;
   io.emit("skyCrystalUpdate", crystal);
-
-  if (crystal.y < targetY) {
-    setTimeout(
-      () => animateSkyCrystal(crystal, targetY),
-      100
-    );
-  }
+  setTimeout(() => animateSkyCrystal(crystal), 50);
 }
 
 function spawnSkyCrystal() {
-  const x =
-    5 + Math.floor(Math.random() * (W - 10));
-
-  let surface = 28;
-
-  for (let y = 1; y < H; y++) {
-    if ([1, 17].includes(world[y][x])) {
-      surface = y;
-      break;
-    }
-  }
-
-  const targetY = Math.max(3, surface - 4) * TILE;
-
-  const crystal = {
-    id: nextSkyCrystalId++,
-    x: x * TILE + 16,
-    y: 2 * TILE
-  };
-
+  const x = 5 + Math.floor(Math.random() * (W - 10));
+  const crystal = { id: nextSkyCrystalId++, x: x * TILE + 16, y: 2 * TILE, landed: false };
   skyCrystals.push(crystal);
-
   io.emit("skyCrystalSpawn", crystal);
-
-  animateSkyCrystal(crystal, targetY);
+  setTimeout(() => animateSkyCrystal(crystal), 50);
 }
 
 // Server-authoritative dropped-item physics. Clients receive the same positions.
@@ -693,7 +677,7 @@ function createTree(x, y, height) {
     y,
     height,
     biome: biomeAt(x),
-    type: biomeAt(x) === "cold" ? "pine" : biomeAt(x) === "warm" ? "palm" : "oak"
+    type: biomeAt(x) === "cold" ? "pine" : biomeAt(x) === "warm" ? "palm" : biomeAt(x) === "jungle" ? "jungle" : biomeAt(x) === "savanna" ? "dead" : "oak"
   };
 }
 
@@ -703,7 +687,7 @@ function createBerryBush(x, y) {
     x,
     y,
     biome: biomeAt(x),
-    type: biomeAt(x) === "cold" ? "frost" : biomeAt(x) === "warm" ? "desert" : "berry",
+    type: biomeAt(x) === "cold" ? "frost" : biomeAt(x) === "warm" ? "desert" : biomeAt(x) === "jungle" ? "jungle" : biomeAt(x) === "savanna" ? "dead" : "berry",
     berries: true,
     regrowAt: 0
   };
@@ -711,7 +695,7 @@ function createBerryBush(x, y) {
 
 function safeSurfaceY(x) {
   for (let y = 2; y < H - 2; y++) {
-    if (![1, 23, 24].includes(world[y]?.[x])) continue;
+    if (![1, 23, 24, 26, 27].includes(world[y]?.[x])) continue;
     // A plant needs exposed ground, not a submerged tile or an overhanging water/ice cell.
     if (world[y - 1]?.[x] !== 0) return -1;
     if ([16, 17, 25].includes(world[y - 2]?.[x])) return -1;
@@ -722,18 +706,22 @@ function safeSurfaceY(x) {
 
 function generateTrees() {
   for (let x = 5; x < W - 5; x++) {
-    if (Math.random() > 0.075) continue;
+    const density = biomeAt(x) === "jungle" ? 0.22 : biomeAt(x) === "savanna" ? 0.035 : 0.075;
+    if (Math.random() > density) continue;
     const surfaceY = safeSurfaceY(x);
     if (surfaceY < 1) continue;
     const wetNearby = [-1, 0, 1].some(dx => [16, 17, 25].includes(world[surfaceY - 1]?.[x + dx]));
     if (wetNearby || trees.some(t => Math.abs(t.x - x) < 5)) continue;
-    trees.push(createTree(x, surfaceY, 4 + Math.floor(Math.random() * 3)));
+    const biome = biomeAt(x);
+    const height = biome === "jungle" ? 8 + Math.floor(Math.random() * 5) : biome === "savanna" ? 5 + Math.floor(Math.random() * 3) : 4 + Math.floor(Math.random() * 3);
+    trees.push(createTree(x, surfaceY, height));
   }
 }
 
 function generateBerryBushes() {
   for (let x = 3; x < W - 3; x++) {
-    if (Math.random() > 0.055) continue;
+    const density = biomeAt(x) === "jungle" ? 0.19 : biomeAt(x) === "savanna" ? 0.025 : 0.055;
+    if (Math.random() > density) continue;
     const surfaceY = safeSurfaceY(x);
     if (surfaceY < 1) continue;
     const wetNearby = [-1, 0, 1].some(dx => [16, 17, 25].includes(world[surfaceY - 1]?.[x + dx]));
@@ -751,18 +739,19 @@ generateBerryBushes();
 // ------------------------------------------------------
 const animals = [];
 let nextAnimalId = 1;
+let waterPhysicsStarted = false;
 const ANIMAL_TYPES = ["cow", "sheep", "pig"];
 function findSurfaceY(x) {
   for (let y = 1; y < H - 1; y++) {
-    if ([1, 23, 24].includes(world[y]?.[x])) return y;
+    if ([1, 23, 24, 26, 27].includes(world[y]?.[x])) return y;
   }
   return surfaceAt(x);
 }
 function spawnAnimals() {
   // Six animals per biome, 18 total, with extra spacing to reduce crowding.
-  for (let biomeIndex = 0; biomeIndex < 3; biomeIndex++) {
-    const left = biomeIndex * (W / 3) + 8;
-    const right = (biomeIndex + 1) * (W / 3) - 8;
+  for (let biomeIndex = 0; biomeIndex < 5; biomeIndex++) {
+    const left = biomeIndex * (W / 5) + 8;
+    const right = (biomeIndex + 1) * (W / 5) - 8;
     for (let i = 0; i < 6; i++) {
       let x = left + Math.floor(Math.random() * (right - left));
       let y = findSurfaceY(x);
@@ -810,7 +799,7 @@ setInterval(() => {
 function scheduleTreeRegrowth(x, y, height) {
   setTimeout(() => {
     if (
-      ![1, 23, 24].includes(world[y]?.[x]) ||
+      ![1, 23, 24, 26, 27].includes(world[y]?.[x]) ||
       trees.some(t => Math.abs(t.x - x) < 4)
     ) {
       return;
@@ -1664,6 +1653,48 @@ io.on("connection", socket => {
   });
 
   // ----------------------------------------------------
+  // WATER BUCKET: scoop one water tile or pour it back out.
+  // ----------------------------------------------------
+  socket.on("bucket:use", payload => {
+    const me = players[socket.id];
+    if (!me || !payload) return;
+    const x = Math.floor(Number(payload.x)), y = Math.floor(Number(payload.y));
+    if (!validTile(x, y) || !closeEnough(me, x, y, 170)) return;
+    const slot = Math.floor(Number(payload.slot));
+    if (slot < 0 || slot >= 8) return;
+    const held = me.hotbar?.[slot];
+    if (!held || !["bucket", "water_bucket"].includes(held.item)) return;
+    if (held.item === "bucket" && world[y][x] === 17) {
+      world[y][x] = 0;
+      held.item = "water_bucket";
+      io.emit("tileUpdate", { x, y, tile: 0 });
+    } else if (held.item === "water_bucket" && world[y][x] === 0) {
+      world[y][x] = 17;
+      held.item = "bucket";
+      io.emit("tileUpdate", { x, y, tile: 17 });
+    } else return;
+    savePlayerInventory(me, socket.accountKey);
+    socket.emit("bucketResult", { hotbar: me.hotbar, inventorySlots: me.inventorySlots, message: held.item === "bucket" ? "Water placed." : "Water collected." });
+  });
+
+  // A finite pool only moves downward into open cells. No source regeneration.
+  if (!waterPhysicsStarted) {
+    waterPhysicsStarted = true;
+    setInterval(() => {
+    const moved = [];
+    for (let y = H - 2; y >= 31; y--) {
+      for (let x = 1; x < W - 1; x++) {
+        if (world[y][x] !== 17 || world[y + 1][x] !== 0) continue;
+        world[y][x] = 0;
+        world[y + 1][x] = 17;
+        moved.push({ x, y, tile: 0 }, { x, y: y + 1, tile: 17 });
+      }
+    }
+    for (const update of moved) io.emit("tileUpdate", update);
+    }, 350);
+  }
+
+  // ----------------------------------------------------
   // BLOCK PLACEMENT
   // ----------------------------------------------------
 
@@ -1691,7 +1722,7 @@ io.on("connection", socket => {
     if (
       !validTile(x, y) ||
       ![0, 16, 17].includes(world[y][x]) ||
-      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25].includes(tile) ||
+      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27].includes(tile) ||
       structures[`${x},${y}`]
     ) {
       return reply(
