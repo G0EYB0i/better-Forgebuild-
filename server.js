@@ -233,8 +233,12 @@ function generateWorld() {
       if (y === surface) return biome === "cold" ? 23 : biome === "warm" ? 24 : 1;
       if (y >= 175) return 5;
       const depth = y - surface;
-      if (biome === "cold" && y <= surface + 2 && Math.random() < 0.62) return 2;
-      if (biome === "warm" && y <= surface + 5 && Math.random() < 0.82) return 2;
+      if (biome === "cold" && depth <= 2 && Math.random() < 0.62) return 2;
+      if (biome === "warm") {
+        // The hot biome has a deep sandy surface layer, with scattered dirt patches.
+        if (depth <= 7 && Math.random() < 0.68) return 24;
+        if (depth <= 11 && Math.random() < 0.42) return 2;
+      }
       const dirtChance = Math.max(0.045, 0.92 - depth * 0.027);
       if (Math.random() < dirtChance) return 2;
       if (y >= 116) {
@@ -391,33 +395,74 @@ const fluidFlow = new Map();
 function flowKey(x, y) { return `${x},${y}`; }
 
 function generateSurfacePools() {
-  // Five small pools per biome. Cold-biome pools freeze into solid ice.
+  // Pools are only generated at Y=31 or lower. They occupy air cells only;
+  // sand forms the floor and shoreline by replacing surface grass/dirt/stone.
   for (let biomeIndex = 0; biomeIndex < 3; biomeIndex++) {
-    const left = biomeIndex * (W / 3) + 12;
-    const right = (biomeIndex + 1) * (W / 3) - 12;
-    const count = 5;
-    for (let n = 0; n < count; n++) {
-      const x = left + Math.floor(Math.random() * (right - left));
-      const surface = surfaceAt(x);
-      const width = 2 + Math.floor(Math.random() * 3);
-      const fluidTile = biomeIndex === 1 ? 25 : 17;
-      for (let dx = -width; dx <= width; dx++) {
-        const xx = x + dx;
-        if (xx < left || xx >= right) continue;
-        const sy = surfaceAt(xx);
-        const depth = Math.max(1, Math.floor((width + 1 - Math.abs(dx)) / 2));
-        // Keep the pool shallow and contained; never create a world-wide waterline.
-        for (let dy = 0; dy <= depth; dy++) {
-          if (sy + dy >= H - 2) continue;
-          world[sy + dy][xx] = fluidTile;
-          if (fluidTile === 17) fluidFlow.set(flowKey(xx, sy + dy), { type: 17, distance: 0 });
-        }
-        world[sy + depth + 1][xx] = 3;
+    const left = biomeIndex * (W / 3) + 10;
+    const right = (biomeIndex + 1) * (W / 3) - 10;
+    let made = 0;
+    for (let attempt = 0; attempt < 90 && made < 3; attempt++) {
+      const center = left + Math.floor(Math.random() * (right - left));
+      const centerSurface = surfaceAt(center);
+      const width = 2 + Math.floor(Math.random() * 2);
+      // Requiring the surface to be at least Y=32 keeps the water surface at Y>=31.
+      if (centerSurface < 32) continue;
+      let valid = true;
+      for (let dx = -width - 1; dx <= width + 1; dx++) {
+        const xx = center + dx;
+        if (xx <= left || xx >= right || surfaceAt(xx) < 32) { valid = false; break; }
       }
+      if (!valid) continue;
+      for (let dx = -width - 1; dx <= width + 1; dx++) {
+        const xx = center + dx;
+        const surface = surfaceAt(xx);
+        const inside = Math.abs(dx) <= width;
+        // Shoreline/floor sand is only painted over natural surface materials.
+        if ([1, 2, 3, 24].includes(world[surface]?.[xx])) world[surface][xx] = 24;
+        if (!inside) continue;
+        // Put a shallow water layer only into air cells at Y=31 or lower.
+        const waterY = surface - 1;
+        if (waterY >= 31 && world[waterY]?.[xx] === 0) {
+          world[waterY][xx] = 17;
+          if (fluidFlow.size < 260) fluidFlow.set(flowKey(xx, waterY), { type: 17, distance: 0 });
+        }
+        // Sand on the pool bottom; do not overwrite ore, structures, or bedrock.
+        const bottomY = surface;
+        if ([1, 2, 3, 24].includes(world[bottomY]?.[xx])) world[bottomY][xx] = 24;
+      }
+      made++;
     }
   }
 }
 generateSurfacePools();
+
+function isFluidCovered(x, y) {
+  if (y <= 0) return true;
+  const above = world[y - 1]?.[x] || 0;
+  return (above !== 0 && above !== 16 && above !== 17) || !!structures[`${x},${y - 1}`];
+}
+
+function fluidTick() {
+  // Process a bounded batch. Water can spread sideways a short distance, but
+  // sand pool floors stop it draining through the terrain.
+  let processed = 0;
+  for (const [key, cell] of fluidFlow) {
+    if (processed++ >= 16) break;
+    fluidFlow.delete(key);
+    const [x, y] = key.split(',').map(Number);
+    if (world[y]?.[x] !== cell.type || isFluidCovered(x, y)) continue;
+    if (cell.distance >= 3 || fluidFlow.size >= 260) continue;
+    for (const dx of (Math.random() < 0.5 ? [-1, 1] : [1, -1])) {
+      const nx = x + dx;
+      if (nx < 1 || nx >= W - 1 || y < 31 || world[y]?.[nx] !== 0 || structures[`${nx},${y}`]) continue;
+      world[y][nx] = cell.type;
+      fluidFlow.set(flowKey(nx, y), { type: cell.type, distance: cell.distance + 1 });
+      io.emit('tileUpdate', { x: nx, y, tile: cell.type, fluid: true });
+      break;
+    }
+  }
+}
+setInterval(fluidTick, 700);
 
 // ======================================================
 // PLAYERS, INVENTORY, AND STRUCTURES
