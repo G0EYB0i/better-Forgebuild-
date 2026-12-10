@@ -720,6 +720,49 @@ function spawnSkyCrystal() {
   animateSkyCrystal(crystal, targetY);
 }
 
+// Server-authoritative dropped-item physics. Clients receive the same positions.
+const DROP_GRAVITY = 1050;
+const DROP_MAX_FALL = 900;
+let lastDropPhysicsAt = Date.now();
+setInterval(() => {
+  const now = Date.now();
+  const dt = Math.min(0.05, Math.max(0.01, (now - lastDropPhysicsAt) / 1000));
+  lastDropPhysicsAt = now;
+  if (!drops.length) return;
+
+  for (const drop of drops) {
+    if (!Number.isFinite(drop.vx)) drop.vx = 0;
+    if (!Number.isFinite(drop.vy)) drop.vy = 0;
+    drop.vy = Math.min(DROP_MAX_FALL, drop.vy + DROP_GRAVITY * dt);
+
+    const nextX = clamp(drop.x + drop.vx * dt, 6, W * TILE - 6);
+    const nextY = drop.y + drop.vy * dt;
+    const tx = Math.floor(nextX / TILE);
+    const footY = Math.floor((nextY + 7) / TILE);
+    const floorTile = world[footY]?.[tx];
+    const solidFloor = footY >= H || (floorTile && floorTile !== 16 && floorTile !== 17) ||
+      Object.values(structures).some(st => st && st.x === tx && st.y === footY);
+
+    drop.x = nextX;
+    if (solidFloor && drop.vy >= 0) {
+      drop.y = footY * TILE - 7;
+      drop.vy = 0;
+      drop.vx *= 0.72;
+      if (Math.abs(drop.vx) < 5) drop.vx = 0;
+    } else {
+      drop.y = nextY;
+    }
+
+    // Keep drops within the playable world if terrain is missing below them.
+    if (drop.y > H * TILE - 8) {
+      drop.y = H * TILE - 8;
+      drop.vy = 0;
+      drop.vx = 0;
+    }
+  }
+  io.emit("dropPhysics", drops);
+}, 50);
+
 setInterval(() => {
   if (
     skyCrystals.length < 2 &&
@@ -1693,7 +1736,7 @@ io.on("connection", socket => {
     if (
       !validTile(x, y) ||
       world[y][x] !== 0 ||
-      ![1, 2, 3, 6, 7, 8, 9].includes(tile) ||
+      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22].includes(tile) ||
       structures[`${x},${y}`]
     ) {
       return reply(
@@ -1731,6 +1774,37 @@ io.on("connection", socket => {
     });
 
     reply(true);
+  });
+
+  // ----------------------------------------------------
+  // PLAYER ITEM DROPS
+  // ----------------------------------------------------
+
+  socket.on("item:drop", payload => {
+    const me = players[socket.id];
+    if (!me || !payload || typeof payload.item !== "string") return;
+    const item = payload.item;
+    const amount = Math.max(1, Math.min(64, Math.floor(Number(payload.amount) || 1)));
+    if (!ITEM_IDS.has(item)) return;
+
+    // The client syncs its hotbar first; verify and remove the requested stack server-side.
+    const slot = (me.hotbar || []).findIndex(stack => stack && stack.item === item && stack.count >= amount);
+    if (slot < 0) return;
+    me.hotbar[slot].count -= amount;
+    if (me.hotbar[slot].count <= 0) me.hotbar[slot] = null;
+    savePlayerInventory(me, socket.accountKey);
+
+    const facing = me.facing === -1 ? -1 : 1;
+    const drop = makeDrop(
+      clamp(me.x + 12 + facing * TILE, 8, W * TILE - 8),
+      me.y + 16,
+      item,
+      amount,
+      socket.id
+    );
+    drop.vx = facing * 95;
+    drop.vy = -75;
+    io.emit("dropPhysics", drops);
   });
 
   // ----------------------------------------------------
