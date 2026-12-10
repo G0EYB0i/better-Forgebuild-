@@ -388,36 +388,49 @@ function decorateUnderground() {
 decorateUnderground();
 
 // ======================================================
-// FINITE HORIZONTAL WATER SOURCES — generated only on Y=31.
-// Each generated pool can spread at most 12 tiles in either direction.
-const fluidFlow = new Map();
-function flowKey(x, y) { return `${x},${y}`; }
+// WORLD-GENERATED WATER: fill every open tile on Y=31, then let
+// water descend through open columns until solid terrain stops it.
+// This runs once during world generation; it is not an infinite source.
+function generateWaterLayer() {
+  const waterCells = [];
 
-function generateSurfacePools() {
-  for (let biomeIndex = 0; biomeIndex < 3; biomeIndex++) {
-    const left = biomeIndex * (W / 3) + 12;
-    const right = (biomeIndex + 1) * (W / 3) - 12;
-    let made = 0;
-    for (let attempt = 0; attempt < 220 && made < 2; attempt++) {
-      const center = left + Math.floor(Math.random() * (right - left));
-      const halfWidth = 1 + Math.floor(Math.random() * 2);
-      let valid = true;
-      for (let dx = -halfWidth; dx <= halfWidth; dx++) {
-        const xx = center + dx;
-        if (xx <= left || xx >= right || world[31]?.[xx] !== 0) { valid = false; break; }
-      }
-      if (!valid) continue;
-      for (let dx = -halfWidth; dx <= halfWidth; dx++) {
-        const xx = center + dx;
-        const cold = biomeAt(xx) === "cold";
-        world[31][xx] = cold ? 25 : 17;
-        if (!cold) fluidFlow.set(flowKey(xx, 31), { type: 17, distance: 0 });
-      }
-      made++;
+  // Every air space across the complete Y=31 row becomes water.
+  for (let x = 1; x < W - 1; x++) {
+    if (world[31]?.[x] === 0) {
+      world[31][x] = 17;
+      waterCells.push([x, 31]);
     }
   }
+
+  // Each source column falls straight down through air and stops at
+  // the first solid block. No lateral simulation or ongoing sources.
+  for (let x = 1; x < W - 1; x++) {
+    if (world[31]?.[x] !== 17) continue;
+    for (let y = 32; y < H - 1; y++) {
+      if (world[y][x] !== 0) break;
+      world[y][x] = 17;
+      waterCells.push([x, y]);
+    }
+  }
+
+  // Any solid terrain directly touching generated water becomes sand.
+  // Check four cardinal neighbors, and convert each adjacent solid once.
+  const sandToMake = new Set();
+  for (const [wx, wy] of waterCells) {
+    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const sx = wx + dx, sy = wy + dy;
+      if (sx <= 0 || sx >= W - 1 || sy < 0 || sy >= H - 1) continue;
+      const tile = world[sy][sx];
+      if (tile !== 0 && tile !== 17 && tile !== 16) sandToMake.add(flowKey(sx, sy));
+    }
+  }
+  for (const key of sandToMake) {
+    const [sx, sy] = key.split(',').map(Number);
+    world[sy][sx] = 24;
+  }
 }
-generateSurfacePools();
+function flowKey(x, y) { return `${x},${y}`; }
+generateWaterLayer();
 
 // ======================================================
 // PLAYERS, INVENTORY, AND STRUCTURES
@@ -555,31 +568,6 @@ function makeDrop(x, y, item, amount, by) {
 
   return drop;
 }
-
-// ======================================================
-// HORIZONTAL WATER FLOW — never creates water above or below Y=31.
-function fluidTick() {
-  const batch = Array.from(fluidFlow.entries()).slice(0, 48);
-  for (const [key, cell] of batch) {
-    fluidFlow.delete(key);
-    const [x, y] = key.split(',').map(Number);
-    if (y !== 31 || world[y]?.[x] !== 17) continue;
-    if (cell.distance >= 12) continue;
-    for (const dx of [-1, 1]) {
-      const nx = x + dx;
-      if (nx <= 0 || nx >= W - 1 || world[31]?.[nx] !== 0 || structures[`${nx},31`]) continue;
-      if (biomeAt(nx) === "cold") {
-        world[31][nx] = 25;
-        io.emit("tileUpdate", { x: nx, y: 31, tile: 25, fluid: true, frozen: true });
-      } else {
-        world[31][nx] = 17;
-        fluidFlow.set(flowKey(nx, 31), { type: 17, distance: cell.distance + 1 });
-        io.emit("tileUpdate", { x: nx, y: 31, tile: 17, fluid: true });
-      }
-    }
-  }
-}
-setInterval(fluidTick, 180);
 
 // ======================================================
 // SKY CRYSTALS
