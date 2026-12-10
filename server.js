@@ -16,8 +16,14 @@ const W = 180, H = 145, TILE = 32;
 const TREE_REGROW_TIME = 60000;
 const BERRY_REGROW_TIME = 45000;
 
+// G0EY is the owner account. Matching is case-insensitive.
+const OWNER_USERNAME = (
+  process.env.OWNER_USERNAME || "G0EY"
+).toLowerCase();
+
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const ACCOUNTS_FILE = path.join(DATA_DIR, "accounts.json");
+const BANS_FILE = path.join(DATA_DIR, "bans.json");
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -27,6 +33,14 @@ try {
   accounts = JSON.parse(fs.readFileSync(ACCOUNTS_FILE, "utf8"));
 } catch (_) {}
 
+let bannedUsers = new Set();
+
+try {
+  bannedUsers = new Set(
+    JSON.parse(fs.readFileSync(BANS_FILE, "utf8"))
+  );
+} catch (_) {}
+
 const sessions = new Map();
 const lastSaveAt = new Map();
 
@@ -34,6 +48,12 @@ function saveAccounts() {
   const tmp = ACCOUNTS_FILE + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify(accounts));
   fs.renameSync(tmp, ACCOUNTS_FILE);
+}
+
+function saveBans() {
+  const tmp = BANS_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify([...bannedUsers]));
+  fs.renameSync(tmp, BANS_FILE);
 }
 
 function cleanName(value) {
@@ -52,6 +72,14 @@ function validCredentials(username, password) {
     password.length <= 128;
 }
 
+function isAdminAccount(key) {
+  return key === OWNER_USERNAME;
+}
+
+// ======================================================
+// ACCOUNT REGISTRATION
+// ======================================================
+
 app.post("/api/register", (req, res) => {
   const { username, password } = req.body || {};
 
@@ -62,6 +90,12 @@ app.post("/api/register", (req, res) => {
   }
 
   const key = username.toLowerCase();
+
+  if (bannedUsers.has(key)) {
+    return res.status(403).json({
+      error: "This username is banned from Forgebuild."
+    });
+  }
 
   if (accounts[key]) {
     return res.status(409).json({
@@ -90,6 +124,10 @@ app.post("/api/register", (req, res) => {
   });
 });
 
+// ======================================================
+// ACCOUNT LOGIN
+// ======================================================
+
 app.post("/api/login", (req, res) => {
   const { username, password } = req.body || {};
 
@@ -100,6 +138,13 @@ app.post("/api/login", (req, res) => {
   }
 
   const key = username.toLowerCase();
+
+  if (bannedUsers.has(key)) {
+    return res.status(403).json({
+      error: "This account is banned from Forgebuild."
+    });
+  }
+
   const account = accounts[key];
 
   if (!account) {
@@ -115,8 +160,7 @@ app.post("/api/login", (req, res) => {
 
   const expected = Buffer.from(account.passwordHash, "hex");
 
-  if 
-    (
+  if (
     actual.length !== expected.length ||
     !crypto.timingSafeEqual(actual, expected)
   ) {
@@ -131,7 +175,8 @@ app.post("/api/login", (req, res) => {
   res.json({
     token,
     username: account.username,
-    state: account.state || null
+    state: account.state || null,
+    isAdmin: isAdminAccount(key)
   });
 });
 
@@ -155,7 +200,6 @@ function generateWorld() {
 
       const depth = y - surface;
 
-      // Dirt continues farther underground.
       const dirtChance = Math.max(
         0.045,
         0.92 - depth * 0.027
@@ -163,7 +207,6 @@ function generateWorld() {
 
       if (Math.random() < dirtChance) return 2;
 
-      // Dark stone becomes more common deeper underground.
       if (y >= 116) {
         const darkStoneChance = Math.min(
           0.94,
@@ -231,7 +274,6 @@ function decorateUnderground() {
       placedCells.push([startX, startY]);
       used.add(key(startX, startY));
 
-      // Grow a compact connected vein.
       let attempts = 0;
 
       while (
@@ -272,7 +314,6 @@ function decorateUnderground() {
     }
   }
 
-  // Small lava pockets deep underground.
   for (let n = 0; n < 8; n++) {
     const cx =
       8 + Math.floor(Math.random() * (W - 16));
@@ -347,6 +388,147 @@ function generateWaterTable() {
 
 generateWaterTable();
 
+// ======================================================
+// PLAYERS, INVENTORY, AND STRUCTURES
+// ======================================================
+
+const players = Object.create(null);
+const drops = [];
+const structures = Object.create(null);
+
+const clamp = (n, a, b) =>
+  Math.max(a, Math.min(b, n));
+
+const ITEM_IDS = new Set([
+  "grass", "dirt", "stone", "dark_stone", "wood", "plank",
+  "sticks", "fiber", "berries", "rope",
+  "copper_ore", "copper_ingot",
+  "iron_ore", "iron_ingot",
+  "gold_ore", "gold_ingot",
+  "coal", "diamond", "emerald",
+  "obsidian", "crystal", "star_shard",
+  "leather", "gel",
+  "wood_sword", "wood_pick", "wood_shovel",
+  "wood_hoe", "wood_axe",
+  "stone_pick", "copper_pick", "iron_pick",
+  "diamond_pick", "emerald_pick",
+  "copper_sword",
+  "grappling_hook", "glider",
+  "wood_helmet", "wood_chest", "wood_legs",
+  "wood_boots",
+  "iron_helmet", "iron_chest", "iron_legs",
+  "iron_boots",
+  "gold_helmet", "gold_chest", "gold_legs",
+  "gold_boots",
+  "diamond_helmet", "diamond_chest",
+  "diamond_legs", "diamond_boots",
+  "emerald_helmet", "emerald_chest",
+  "emerald_legs", "emerald_boots",
+  "lantern", "campfire", "build_table",
+  "workbench", "smelter", "wall", "platform",
+  "healing_potion", "storm_bow",
+  "wind_totem", "void_blink",
+  "crown"
+]);
+
+function cleanStack(value) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !ITEM_IDS.has(value.item)
+  ) {
+    return null;
+  }
+
+  const count = Number(value.count);
+
+  if (
+    !Number.isInteger(count) ||
+    count < 1 ||
+    count > 64
+  ) {
+    return null;
+  }
+
+  return {
+    item: value.item,
+    count
+  };
+}
+
+function cleanSlots(value, length) {
+  return Array.from(
+    { length },
+    (_, i) => cleanStack(
+      Array.isArray(value) ? value[i] : null
+    )
+  );
+}
+
+function cleanLook(value) {
+  const fallback = {
+    shirt: "#3b82f6",
+    pants: "#34445f",
+    skin: "#d9a078",
+    hair: "#49301f"
+  };
+
+  const result = {};
+
+  for (const key of Object.keys(fallback)) {
+    const color =
+      value && typeof value[key] === "string"
+        ? value[key]
+        : fallback[key];
+
+    result[key] =
+      /^#[0-9a-fA-F]{6}$/.test(color)
+        ? color
+        : fallback[key];
+  }
+
+  return result;
+}
+
+function validTile(x, y) {
+  return (
+    Number.isInteger(x) &&
+    Number.isInteger(y) &&
+    x >= 0 &&
+    x < W &&
+    y >= 0 &&
+    y < H
+  );
+}
+
+function closeEnough(player, x, y, distance = 180) {
+  return Math.hypot(
+    x * TILE + 16 - (player.x + 12),
+    y * TILE + 16 - (player.y + 15)
+  ) <= distance;
+}
+
+function makeDrop(x, y, item, amount, by) {
+  const drop = {
+    id: `${Date.now()}-${crypto.randomBytes(5).toString("hex")}`,
+    x,
+    y,
+    item,
+    amount
+  };
+
+  if (by) drop.by = by;
+
+  drops.push(drop);
+  io.emit("newDrop", drop);
+
+  return drop;
+}
+
+// ======================================================
+// FLUID HELPERS
+// ======================================================
+
 function isFluidCovered(x, y) {
   if (y <= 0) return true;
 
@@ -395,7 +577,6 @@ function fluidTick() {
     const maxDistance = cell.type === 17 ? 10 : 4;
     const below = cell.y + 1;
 
-    // Fluids flow downward first.
     if (
       below < H - 5 &&
       world[below][cell.x] === 0 &&
@@ -421,7 +602,6 @@ function fluidTick() {
 
     if (cell.distance >= maxDistance) continue;
 
-    // Fluids spread sideways.
     for (
       const dx of (
         Math.random() < 0.5
@@ -617,142 +797,6 @@ function generateBerryBushes() {
 generateTrees();
 generateBerryBushes();
 
-// ======================================================
-// PLAYERS, INVENTORY, AND STRUCTURES
-// ======================================================
-
-const players = Object.create(null);
-const drops = [];
-const structures = Object.create(null);
-
-const clamp = (n, a, b) =>
-  Math.max(a, Math.min(b, n));
-
-const ITEM_IDS = new Set([
-  "grass", "dirt", "stone", "wood", "plank",
-  "sticks", "fiber", "berries", "rope",
-  "copper_ore", "copper_ingot",
-  "iron_ore", "iron_ingot",
-  "gold_ore", "gold_ingot",
-  "coal", "diamond", "emerald",
-  "obsidian", "crystal", "star_shard",
-  "leather", "gel",
-  "wood_sword", "wood_pick", "wood_shovel",
-  "wood_hoe", "wood_axe",
-  "stone_pick", "copper_pick", "iron_pick",
-  "diamond_pick", "emerald_pick",
-  "copper_sword",
-  "grappling_hook", "glider",
-  "wood_helmet", "wood_chest", "wood_legs",
-  "wood_boots",
-  "iron_helmet", "iron_chest", "iron_legs",
-  "iron_boots",
-  "gold_helmet", "gold_chest", "gold_legs",
-  "gold_boots",
-  "diamond_helmet", "diamond_chest",
-  "diamond_legs", "diamond_boots",
-  "emerald_helmet", "emerald_chest",
-  "emerald_legs", "emerald_boots",
-  "lantern", "campfire", "build_table",
-  "workbench", "smelter", "wall", "platform",
-  "healing_potion", "storm_bow",
-  "wind_totem", "void_blink"
-]);
-
-function cleanStack(value) {
-  if (
-    !value ||
-    typeof value !== "object" ||
-    !ITEM_IDS.has(value.item)
-  ) {
-    return null;
-  }
-
-  const count = Number(value.count);
-
-  if (
-    !Number.isInteger(count) ||
-    count < 1 ||
-    count > 64
-  ) {
-    return null;
-  }
-
-  return {
-    item: value.item,
-    count
-  };
-}
-
-function cleanSlots(value, length) {
-  return Array.from(
-    { length },
-    (_, i) => cleanStack(
-      Array.isArray(value) ? value[i] : null
-    )
-  );
-}
-
-function cleanLook(value) {
-  const fallback = {
-    shirt: "#3b82f6",
-    pants: "#34445f",
-    skin: "#d9a078",
-    hair: "#49301f"
-  };
-
-  const result = {};
-
-  for (const key of Object.keys(fallback)) {
-    const color =
-      value && typeof value[key] === "string"
-        ? value[key]
-        : fallback[key];
-
-    result[key] =
-      /^#[0-9a-fA-F]{6}$/.test(color)
-        ? color
-        : fallback[key];
-  }
-
-  return result;
-}
-
-function validTile(x, y) {
-  return (
-    Number.isInteger(x) &&
-    Number.isInteger(y) &&
-    x >= 0 &&
-    x < W &&
-    y >= 0 &&
-    y < H
-  );
-}
-
-function closeEnough(player, x, y, distance = 180) {
-  return Math.hypot(
-    x * TILE + 16 - (player.x + 12),
-    y * TILE + 16 - (player.y + 15)
-  ) <= distance;
-}
-
-function makeDrop(x, y, item, amount, by) {
-  const drop = {
-    id: `${Date.now()}-${crypto.randomBytes(5).toString("hex")}`,
-    x,
-    y,
-    item,
-    amount
-  };
-
-  if (by) drop.by = by;
-
-  drops.push(drop);
-  io.emit("newDrop", drop);
-
-  return drop;
-}
-
 function scheduleTreeRegrowth(x, y, height) {
   setTimeout(() => {
     if (
@@ -784,6 +828,77 @@ function scheduleBerryRegrowth(bush) {
 }
 
 // ======================================================
+// ADMIN INVENTORY HELPERS
+// ======================================================
+
+function addItemToInventory(player, item, amount) {
+  if (!player.inventorySlots) {
+    player.inventorySlots = Array(27).fill(null);
+  }
+
+  let left = amount;
+
+  for (
+    let i = 0;
+    i < player.inventorySlots.length && left > 0;
+    i++
+  ) {
+    const slot = player.inventorySlots[i];
+
+    if (
+      slot &&
+      slot.item === item &&
+      slot.count < 64
+    ) {
+      const add = Math.min(64 - slot.count, left);
+      slot.count += add;
+      left -= add;
+    }
+  }
+
+  for (
+    let i = 0;
+    i < player.inventorySlots.length && left > 0;
+    i++
+  ) {
+    if (!player.inventorySlots[i]) {
+      const add = Math.min(64, left);
+
+      player.inventorySlots[i] = {
+        item,
+        count: add
+      };
+
+      left -= add;
+    }
+  }
+
+  if (left > 0) {
+    makeDrop(
+      player.x + 12,
+      player.y + 15,
+      item,
+      left
+    );
+  }
+}
+
+function savePlayerInventory(player, key) {
+  if (!player || !key || !accounts[key]) return;
+
+  const oldState = accounts[key].state || {};
+
+  accounts[key].state = {
+    ...oldState,
+    inventorySlots: cleanSlots(player.inventorySlots, 27),
+    hotbar: cleanSlots(player.hotbar, 8),
+    crownEquipped: player.crownEquipped === true
+  };
+
+  saveAccounts();
+}
+
+// ======================================================
 // SOCKET CONNECTIONS
 // ======================================================
 
@@ -811,8 +926,18 @@ io.on("connection", socket => {
       return;
     }
 
+    if (bannedUsers.has(key)) {
+      socket.emit(
+        "auth:error",
+        "This account is banned from Forgebuild."
+      );
+      socket.disconnect(true);
+      return;
+    }
+
     const account = accounts[key];
     const saved = account.state || {};
+    const admin = isAdminAccount(key);
 
     const look = cleanLook(
       payload.look || saved.look || {}
@@ -882,6 +1007,10 @@ io.on("connection", socket => {
       look,
       hp: 100,
       hotbar: cleanSlots(saved.hotbar, 8),
+      inventorySlots: cleanSlots(saved.inventorySlots, 27),
+      isAdmin: admin,
+      flying: false,
+      crownEquipped: saved.crownEquipped === true,
       gear: {
         helmet: gearValue("helmet"),
         chest: gearValue("chest"),
@@ -903,10 +1032,245 @@ io.on("connection", socket => {
       skyCrystals,
       W,
       H,
-      savedState: saved
+      savedState: saved,
+      isAdmin: admin,
+      crownEquipped: player.crownEquipped
     });
 
     socket.broadcast.emit("playerJoin", player);
+  });
+
+  // ----------------------------------------------------
+  // WORLD CHAT AND ADMIN COMMANDS
+  // ----------------------------------------------------
+
+  socket.on("chat:send", raw => {
+    const me = players[socket.id];
+
+    if (!me || typeof raw !== "string") return;
+
+    const message = raw.trim().slice(0, 240);
+
+    if (!message) return;
+
+    // Normal messages are visible to everyone.
+    if (!message.startsWith("/")) {
+      io.emit("chat:message", {
+        username: me.username,
+        message,
+        admin: me.isAdmin === true,
+        system: false,
+        time: Date.now()
+      });
+
+      return;
+    }
+
+    // Every command is checked on the server.
+    if (
+      !me.isAdmin ||
+      socket.accountKey !== OWNER_USERNAME
+    ) {
+      socket.emit("chat:message", {
+        username: "Server",
+        message: "You do not have permission to use commands.",
+        system: true,
+        time: Date.now()
+      });
+
+      return;
+    }
+
+    const args = message.slice(1).trim().split(/\s+/);
+    const command = (args.shift() || "").toLowerCase();
+
+    const tell = text => {
+      socket.emit("chat:message", {
+        username: "Server",
+        message: text,
+        system: true,
+        time: Date.now()
+      });
+    };
+
+    if (command === "help") {
+      tell(
+        "Admin commands: /give <item> [amount], /craftall, /fly, /kick <username>, /ban <username>, /unban <username>"
+      );
+      return;
+    }
+
+    // GIVE AN ITEM
+    if (command === "give") {
+      const item = String(args[0] || "").toLowerCase();
+      const amount = clamp(
+        Math.floor(Number(args[1]) || 1),
+        1,
+        64
+      );
+
+      if (!ITEM_IDS.has(item)) {
+        tell("Unknown item: " + item);
+        return;
+      }
+
+      addItemToInventory(me, item, amount);
+      savePlayerInventory(me, socket.accountKey);
+
+      socket.emit("admin:inventory", {
+        inventorySlots: me.inventorySlots,
+        hotbar: me.hotbar
+      });
+
+      tell("Granted " + amount + " " + item + ".");
+      return;
+    }
+
+    // CRAFT EVERYTHING WITHOUT MATERIALS
+    if (command === "craftall") {
+      for (const item of ITEM_IDS) {
+        addItemToInventory(me, item, 1);
+      }
+
+      savePlayerInventory(me, socket.accountKey);
+
+      socket.emit("admin:inventory", {
+        inventorySlots: me.inventorySlots,
+        hotbar: me.hotbar
+      });
+
+      tell("Granted one of every item. No materials required.");
+      return;
+    }
+
+    // FLIGHT
+    if (command === "fly") {
+      me.flying = !me.flying;
+
+      socket.emit("admin:status", {
+        flying: me.flying
+      });
+
+      tell(
+        "Flight " +
+        (me.flying ? "enabled." : "disabled.")
+      );
+
+      io.emit("playerMove", me);
+      return;
+    }
+
+    // KICK, BAN, AND UNBAN
+    if (
+      command === "kick" ||
+      command === "ban" ||
+      command === "unban"
+    ) {
+      const targetName = String(args[0] || "").toLowerCase();
+
+      if (!/^[a-z0-9_]{3,16}$/.test(targetName)) {
+        tell("Usage: /" + command + " <username>");
+        return;
+      }
+
+      if (targetName === OWNER_USERNAME) {
+        tell("You cannot target the owner account.");
+        return;
+      }
+
+      if (command === "unban") {
+        const removed = bannedUsers.delete(targetName);
+        saveBans();
+
+        tell(
+          removed
+            ? targetName + " was unbanned."
+            : targetName + " was not banned."
+        );
+
+        return;
+      }
+
+      if (command === "ban") {
+        bannedUsers.add(targetName);
+        saveBans();
+      }
+
+      const targetSocket = [
+        ...io.sockets.sockets.values()
+      ].find(s => s.accountKey === targetName);
+
+      if (targetSocket) {
+        targetSocket.emit(
+          "server:notice",
+          command === "ban"
+            ? "You have been banned from Forgebuild."
+            : "You were kicked by an administrator."
+        );
+
+        targetSocket.disconnect(true);
+      }
+
+      tell(
+        targetName +
+        (command === "ban" ? " was banned." : " was kicked.")
+      );
+
+      return;
+    }
+
+    tell("Unknown command. Use /help.");
+  });
+
+  // ----------------------------------------------------
+  // CROWN OF IMMORTALITY
+  // ----------------------------------------------------
+
+  socket.on("crown:equip", enabled => {
+    const me = players[socket.id];
+
+    if (!me) return;
+
+    const hasCrown =
+      (me.hotbar || []).some(
+        v => v && v.item === "crown"
+      ) ||
+      (me.inventorySlots || []).some(
+        v => v && v.item === "crown"
+      );
+
+    if (enabled === true && !hasCrown) {
+      socket.emit("crown:result", {
+        ok: false,
+        reason: "You need the Crown in your inventory."
+      });
+
+      return;
+    }
+
+    me.crownEquipped = enabled === true;
+
+    if (me.crownEquipped) {
+      me.hp = 100;
+    }
+
+    const account = accounts[socket.accountKey];
+
+    if (account) {
+      account.state = {
+        ...(account.state || {}),
+        crownEquipped: me.crownEquipped
+      };
+
+      saveAccounts();
+    }
+
+    socket.emit("crown:result", {
+      ok: true,
+      equipped: me.crownEquipped
+    });
+
+    io.emit("playerMove", me);
   });
 
   // ----------------------------------------------------
@@ -1017,10 +1381,7 @@ io.on("connection", socket => {
       19: 4
     })[tile] || 0;
 
-    // Dark stone requires Iron Pickaxe or better.
     if (tile === 19 && tier < 4) return;
-
-    // Sky Crystals require Emerald Pickaxe.
     if (tile === 18 && tier < 6) return;
 
     const correctTier =
@@ -1588,6 +1949,17 @@ io.on("connection", socket => {
         continue;
       }
 
+      // Crown makes the wearer immune to player attacks.
+      if (target.crownEquipped === true) {
+        socket.emit("attackResult", {
+          hit: true,
+          protected: true
+        });
+
+        hit = true;
+        break;
+      }
+
       target.hp = Math.max(
         0,
         (
@@ -1708,6 +2080,11 @@ io.on("connection", socket => {
 
       gear,
 
+      crownEquipped:
+        me
+          ? me.crownEquipped === true
+          : state.crownEquipped === true,
+
       x: me
         ? me.x
         : (
@@ -1756,6 +2133,7 @@ io.on("connection", socket => {
     if (me) {
       me.gear = gear;
       me.hotbar = safe.hotbar;
+      me.inventorySlots = safe.inventorySlots;
 
       io.emit("playerMove", me);
     }
@@ -1787,6 +2165,14 @@ io.on("connection", socket => {
       accounts[key].state.x = me.x;
       accounts[key].state.y = me.y;
       accounts[key].state.look = me.look;
+      accounts[key].state.crownEquipped =
+        me.crownEquipped === true;
+
+      accounts[key].state.inventorySlots =
+        cleanSlots(me.inventorySlots, 27);
+
+      accounts[key].state.hotbar =
+        cleanSlots(me.hotbar, 8);
 
       saveAccounts();
     }
