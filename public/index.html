@@ -13,7 +13,7 @@ body{margin:0;background:#101827;color:#e8f0ff;font:14px system-ui;overflow:hidd
 #top{top:12px;left:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #stats{top:12px;right:12px;min-width:190px}
 #inventory{left:50%;top:50%;transform:translate(-50%,-50%);width:min(690px,96vw);max-height:90vh;overflow:auto;display:none;z-index:3}
-#craft{left:12px;top:115px;width:290px;display:none;max-height:70vh;overflow:auto;z-index:3}
+#craft{left:12px;top:115px;width:min(430px,94vw);display:none;max-height:78vh;overflow:auto;z-index:3}
 #tableCraft{left:50%;top:50%;transform:translate(-50%,-50%);width:min(820px,96vw);max-height:90vh;overflow:auto;display:none;z-index:4}
 .table-workspace{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(260px,.8fr);gap:20px;align-items:start}
 .table-inventory{display:grid;grid-template-columns:repeat(9,minmax(24px,1fr));gap:4px}
@@ -32,7 +32,15 @@ button{background:#29415e;color:#fff;border:1px solid #6b83a2;border-radius:6px;
 button:hover{background:#3b5b7d}
 button:disabled{opacity:.4;cursor:not-allowed}
 .muted{color:#a9bbd3;font-size:12px}
-.line{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #ffffff14}
+.line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 2px;border-bottom:1px solid #ffffff14}
+.craft-category{margin:9px 0;border:1px solid #34465f;border-radius:7px;background:#0c162655;overflow:hidden}
+.craft-category summary{cursor:pointer;list-style:none;padding:9px 10px;font-weight:700;background:#20324a}
+.craft-category summary::-webkit-details-marker{display:none}
+.craft-category summary:after{content:"＋";float:right;color:#b9cbe0}
+.craft-category[open] summary:after{content:"−"}
+.craft-category .category-items{padding:3px 9px 7px}
+.craft-category .line span{min-width:0}
+.craft-category .line button{flex:0 0 auto}
 #notice{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#111b2ddd;padding:8px 14px;border-radius:8px;pointer-events:none;z-index:4}
 #login{position:fixed;inset:0;background:#0c1422dd;display:grid;place-items:center;z-index:5}
 #login>div,#customize>div{background:#17243a;padding:26px;border:1px solid #7186a5;border-radius:14px;width:min(390px,92vw);box-shadow:0 16px 60px #0008}
@@ -468,13 +476,25 @@ ready?"Build Table ready! Click the output to collect it.":"Put 1 wood in each o
 document.querySelector("#craftStatus").textContent=
 hasBuildTableNearby()?"Build Table nearby: advanced recipes unlocked. Make sticks in its 3×3 grid by stacking 2 planks vertically.":"All tools and armor are listed here. Advanced recipes require a nearby Build Table.";
 
-document.querySelector("#recipes").innerHTML=
-recipes.map(([id,name,cost,n,level])=>{
-const needsTable=level==="table"&&!hasBuildTableNearby();
-const needsSmelter=level==="smelter"&&!hasSmelterNearby();
-const ready=hasItems(cost)&&!needsTable&&!needsSmelter;
-const requirement=needsSmelter?"Requires nearby Smelter":needsTable?"Requires nearby Build Table":Object.entries(cost).map(([k,v])=>`${itemName(k)} ×${v}`).join(", ");
-return `<div class="line"><span>${itemIcon(id)} ${name}<br><small class="muted">${requirement}</small></span><button ${ready?"":"disabled"} onclick="craftItem('${id}')">Make</button></div>`;
+const craftGroups=[
+  {title:"Basic Materials",ids:["plank","rope"]},
+  {title:"Tools",ids:["wood_pick","wood_shovel","wood_hoe","wood_axe","stone_pick","copper_pick","iron_pick","diamond_pick","emerald_pick","grappling_hook"]},
+  {title:"Weapons",ids:["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword"]},
+  {title:"Armor Sets",ids:["wood_helmet","wood_chest","wood_legs","wood_boots","iron_helmet","iron_chest","iron_legs","iron_boots","gold_helmet","gold_chest","gold_legs","gold_boots","diamond_helmet","diamond_chest","diamond_legs","diamond_boots","emerald_helmet","emerald_chest","emerald_legs","emerald_boots"]},
+  {title:"Building & Utility",ids:["smelter","campfire","glider","wind_totem"]},
+  {title:"Smelting",ids:["copper_ingot","iron_ingot","gold_ingot"]}
+];
+const recipeRows=recipes.map(([id,name,cost,n,level])=>{
+  const needsTable=level==="table"&&!hasBuildTableNearby();
+  const needsSmelter=level==="smelter"&&!hasSmelterNearby();
+  const ready=hasItems(cost)&&!needsTable&&!needsSmelter;
+  const requirement=needsSmelter?"Requires nearby Smelter":needsTable?"Requires nearby Build Table":Object.entries(cost).map(([k,v])=>`${itemName(k)} ×${v}`).join(", ");
+  return {id,row:`<div class="line"><span>${itemIcon(id)} ${name}<br><small class="muted">${requirement}</small></span><button ${ready?"":"disabled"} onclick="craftItem('${id}')">Make</button></div>`};
+});
+const rowById=new Map(recipeRows.map(r=>[r.id,r.row]));
+document.querySelector("#recipes").innerHTML=craftGroups.map((group,index)=>{
+  const rows=group.ids.map(id=>rowById.get(id)).filter(Boolean).join("");
+  return rows?`<details class="craft-category" ${index===0||index===1?"open":""}><summary>${group.title}</summary><div class="category-items">${rows}</div></details>`:"";
 }).join("");
 
 document.querySelector("#tableGear").innerHTML=Object.entries(gear).map(([slot,item])=>
@@ -1627,7 +1647,10 @@ const dir=(p.facing??facing)<0?-1:1;
 // cannot drift apart when the camera or player position changes.
 ctx.fillStyle=hair;ctx.fillRect(px+4,py,16,7);ctx.fillRect(px+3,py+4,3,8);
 ctx.fillStyle=skin;ctx.fillRect(px+4,py+6,16,10);
-ctx.fillStyle="#172033";ctx.fillRect(px+(dir>0?15:6),py+10,2,2);
+ctx.fillStyle="#172033";
+// Two visible eye pixels; their placement shifts with the direction the player faces.
+if(dir>0){ctx.fillRect(px+12,py+10,2,2);ctx.fillRect(px+17,py+10,2,2);}
+else{ctx.fillRect(px+5,py+10,2,2);ctx.fillRect(px+10,py+10,2,2);}
 ctx.fillStyle=shirt;ctx.fillRect(px+2,py+16,20,9);ctx.fillRect(px,py+17,4,9);ctx.fillRect(px+20,py+17,4,9);
 const pg=p.gear||{};
 const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43cbd6",emerald:"#35a96c"})[String(id||"").split("_")[0]]||"#986333";
