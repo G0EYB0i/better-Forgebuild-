@@ -171,7 +171,8 @@ h2,h3{margin:4px 0 10px}
     </div>
   </div>
 </div>
-<div class="muted" style="margin-top:12px">Press E to close inventory. Your cursor-held stack stays with you while the inventory is open.</div>
+<div id="trashCan" title="Drag an item here to permanently delete it, or click while holding an item" style="margin-top:12px;min-height:54px;border:2px dashed #b85c5c;border-radius:8px;background:#351d28;display:flex;align-items:center;justify-content:center;gap:9px;color:#ffd1d1;font-weight:700;cursor:pointer;user-select:none">🗑️ Trash items — drag here to delete</div>
+<div class="muted" style="margin-top:8px">Press E to close inventory. Your cursor-held stack stays with you while the inventory is open.</div>
 </div>
 
 <div id="craft" class="panel">
@@ -902,6 +903,42 @@ setupSlotEvents(document.querySelector("#craftGrid"));
 setupSlotEvents(document.querySelector("#tableCraftGrid"));
 setupSlotEvents(document.querySelector("#tableInventoryGrid"));
 setupSlotEvents(document.querySelector("#tableGear"));
+
+// Inventory trash can: deleting is deliberate and removes the entire selected stack.
+const trashCan=document.querySelector("#trashCan");
+trashCan.addEventListener("click",()=>{
+  if(!heldStack)return;
+  const removed=heldStack;
+  heldStack=null;
+  saveAccountState();
+  renderUI();
+  notify(`Discarded ${itemName(removed.item)} ×${removed.count}`);
+});
+trashCan.addEventListener("dragover",e=>{e.preventDefault();e.dataTransfer.dropEffect="move";trashCan.style.background="#5a2730";});
+trashCan.addEventListener("dragleave",()=>{trashCan.style.background="#351d28";});
+trashCan.addEventListener("drop",e=>{
+  e.preventDefault();
+  trashCan.style.background="#351d28";
+  try{
+    const source=JSON.parse(e.dataTransfer.getData("text/plain"));
+    if(source.area==="gear"){
+      const item=getSlot("gear",source.index);
+      if(!item)return;
+      setSlot("gear",source.index,null);
+      notify(`Discarded ${itemName(item)} ×1`);
+    }else{
+      const slots=getSlots(source.area);
+      const index=Number(source.index);
+      if(!slots||!Number.isInteger(index)||!slots[index])return;
+      const removed=slots[index];
+      slots[index]=null;
+      notify(`Discarded ${itemName(removed.item)} ×${removed.count}`);
+    }
+    if(socket.connected)socket.emit("hotbar:sync",hotbar);
+    saveAccountState();
+    renderUI();
+  }catch(err){}
+});
 document.querySelector("#tableCraftOutput").onclick=collectTableCraft;
 document.querySelector("#closeTableCraft").onclick=()=>document.querySelector("#tableCraft").style.display="none";
 document.querySelector("#craftOutput").onclick=collectBuildTable;
@@ -1050,7 +1087,7 @@ socket.on("playerLeave",id=>{delete players[id];delete remoteTargets[id];});
 socket.on("tileUpdate",d=>{
 if(world[d.y]&&d.x>=0&&d.x<world[d.y].length)world[d.y][d.x]=d.tile;
 if(d.drop&&!drops.some(existing=>existing.id===d.drop.id))drops.push(d.drop);
-if(d.by===myId&&d.drop)awardXP(2);
+
 });
 
 socket.on("treeRemove",id=>trees=trees.filter(t=>t.id!==id));
@@ -1080,7 +1117,7 @@ if(result.ok){
 
 socket.on("newDrop",drop=>{
   if(drop&&!drops.some(existing=>existing.id===drop.id))drops.push(drop);
-  if(drop?.by===myId)awardXP(5);
+
 });
 socket.on("dropRemove",id=>{drops=drops.filter(d=>d.id!==id);pendingPickups.delete(id);});
 socket.on("picked",d=>{
@@ -1874,7 +1911,7 @@ if(!adminFlying&&me.onGround&&incomingFallSpeed>560&&!landedInWater){
 
 
 for(const d of drops){
-  if(!pendingPickups.has(d.id)&&Math.hypot(d.x-(me.x+12),d.y-(me.y+15))<35&&canFitItem(d.item,d.amount||1)){
+  if(Date.now()>=(d.pickupAfter||0)&&!pendingPickups.has(d.id)&&Math.hypot(d.x-(me.x+12),d.y-(me.y+15))<35&&canFitItem(d.item,d.amount||1)){
     pendingPickups.add(d.id);
     socket.emit("dropPickup",d.id);
   }
