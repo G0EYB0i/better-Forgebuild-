@@ -8,17 +8,21 @@ const { Server } = require("socket.io");
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { pingInterval: 25000, pingTimeout: 20000 });
+
 app.use(express.json({ limit: "100kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
 const W = 180, H = 145, TILE = 32;
 const TREE_REGROW_TIME = 60000;
 const BERRY_REGROW_TIME = 45000;
+
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const ACCOUNTS_FILE = path.join(DATA_DIR, "accounts.json");
+
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 let accounts = {};
+
 try {
   accounts = JSON.parse(fs.readFileSync(ACCOUNTS_FILE, "utf8"));
 } catch (_) {}
@@ -128,7 +132,11 @@ app.post("/api/login", (req, res) => {
     username: account.username,
     state: account.state || null
   });
-});
+}
+
+// ======================================================
+// WORLD GENERATION
+// ======================================================
 
 function generateWorld() {
   const map = Array.from({ length: H }, (_, y) =>
@@ -146,15 +154,22 @@ function generateWorld() {
 
       const depth = y - surface;
 
+      // Dirt continues farther underground.
       const dirtChance = Math.max(
-        0.025,
-        0.88 - depth * 0.055
+        0.045,
+        0.92 - depth * 0.027
       );
 
       if (Math.random() < dirtChance) return 2;
 
-      if (y >= 125 && Math.random() < 0.78) {
-        return 19;
+      // Dark stone becomes more common deeper underground.
+      if (y >= 116) {
+        const darkStoneChance = Math.min(
+          0.94,
+          0.42 + (y - 116) * 0.032
+        );
+
+        if (Math.random() < darkStoneChance) return 19;
       }
 
       return 3;
@@ -166,102 +181,97 @@ function generateWorld() {
 
 const world = generateWorld();
 
+// ======================================================
+// ORE GENERATION
+// ======================================================
+
 function decorateUnderground() {
   const veins = [
-    {
-      tile: 10,
-      minY: 20,
-      maxY: 40,
-      count: 24,
-      minSize: 20,
-      maxSize: 40
-    },
-    {
-      tile: 4,
-      minY: 30,
-      maxY: 50,
-      count: 15,
-      minSize: 3,
-      maxSize: 9
-    },
-    {
-      tile: 11,
-      minY: 30,
-      maxY: 100,
-      count: 22,
-      minSize: 4,
-      maxSize: 11
-    },
-    {
-      tile: 12,
-      minY: 60,
-      maxY: 90,
-      count: 12,
-      minSize: 3,
-      maxSize: 8
-    },
-    {
-      tile: 13,
-      minY: 100,
-      maxY: 120,
-      count: 9,
-      minSize: 2,
-      maxSize: 5
-    },
-    {
-      tile: 14,
-      minY: 120,
-      maxY: 139,
-      count: 7,
-      minSize: 2,
-      maxSize: 5
-    }
+    { tile: 10, minY: 20, maxY: 40, count: 30 },
+    { tile: 4, minY: 30, maxY: 50, count: 18 },
+    { tile: 11, minY: 30, maxY: 100, count: 22 },
+    { tile: 12, minY: 60, maxY: 90, count: 14 },
+    { tile: 13, minY: 100, maxY: 120, count: 10 },
+    { tile: 14, minY: 120, maxY: 139, count: 8 }
   ];
 
   for (const vein of veins) {
     for (let n = 0; n < vein.count; n++) {
-      const cx =
+      const startX =
         2 + Math.floor(Math.random() * (W - 4));
 
-      const cy =
+      const startY =
         vein.minY +
         Math.floor(
-          Math.random() *
-          (vein.maxY - vein.minY + 1)
+          Math.random() * (vein.maxY - vein.minY + 1)
         );
 
-      const size =
-        vein.minSize +
-        Math.floor(
-          Math.random() *
-          (vein.maxSize - vein.minSize + 1)
+      const targetSize =
+        5 + Math.floor(Math.random() * 3);
+
+      const placedCells = [];
+      const key = (x, y) => `${x},${y}`;
+      const used = new Set();
+
+      const canReplace = (x, y) =>
+        x > 0 &&
+        x < W - 1 &&
+        y >= vein.minY &&
+        y <= vein.maxY &&
+        (
+          world[y][x] === 2 ||
+          world[y][x] === 3 ||
+          world[y][x] === 19
         );
 
-      let placed = 0;
+      if (!canReplace(startX, startY)) continue;
 
-      for (
-        let attempt = 0;
-        attempt < size * 12 && placed < size;
-        attempt++
+      world[startY][startX] = vein.tile;
+      placedCells.push([startX, startY]);
+      used.add(key(startX, startY));
+
+      // Grow a compact connected vein.
+      let attempts = 0;
+
+      while (
+        placedCells.length < targetSize &&
+        attempts++ < 100
       ) {
-        const x = cx + Math.floor(Math.random() * 7) - 3;
-        const y = cy + Math.floor(Math.random() * 7) - 3;
+        const [baseX, baseY] =
+          placedCells[
+            Math.floor(Math.random() * placedCells.length)
+          ];
 
-        if (x < 1 || x >= W - 1) continue;
-        if (y < vein.minY || y > vein.maxY) continue;
+        const dirs = [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+          [1, 1],
+          [-1, 1],
+          [1, -1],
+          [-1, -1]
+        ];
 
-        if (
-          world[y][x] !== 2 &&
-          world[y][x] !== 3 &&
-          world[y][x] !== 19
-        ) continue;
+        const [dx, dy] =
+          dirs[Math.floor(Math.random() * dirs.length)];
+
+        const x = baseX + dx;
+        const y = baseY + dy;
+        const cellKey = key(x, y);
+
+        if (used.has(cellKey) || !canReplace(x, y)) {
+          continue;
+        }
 
         world[y][x] = vein.tile;
-        placed++;
+        used.add(cellKey);
+        placedCells.push([x, y]);
       }
     }
   }
 
+  // Small lava pockets deep underground.
   for (let n = 0; n < 8; n++) {
     const cx =
       8 + Math.floor(Math.random() * (W - 16));
@@ -308,6 +318,10 @@ function decorateUnderground() {
 }
 
 decorateUnderground();
+
+// ======================================================
+// WATER TABLE AND FLUID FLOW
+// ======================================================
 
 const WATER_LEVEL_Y = 32;
 const fluidFlow = new Map();
@@ -373,11 +387,14 @@ function fluidTick() {
     if (
       world[cell.y]?.[cell.x] !== cell.type ||
       isFluidCovered(cell.x, cell.y)
-    ) continue;
+    ) {
+      continue;
+    }
 
     const maxDistance = cell.type === 17 ? 10 : 4;
     const below = cell.y + 1;
 
+    // Fluids flow downward first.
     if (
       below < H - 5 &&
       world[below][cell.x] === 0 &&
@@ -403,6 +420,7 @@ function fluidTick() {
 
     if (cell.distance >= maxDistance) continue;
 
+    // Fluids spread sideways.
     for (
       const dx of (
         Math.random() < 0.5
@@ -417,7 +435,9 @@ function fluidTick() {
         nx >= W - 1 ||
         world[cell.y][nx] !== 0 ||
         structures[`${nx},${cell.y}`]
-      ) continue;
+      ) {
+        continue;
+      }
 
       world[cell.y][nx] = cell.type;
 
@@ -443,6 +463,10 @@ function fluidTick() {
 
 setInterval(fluidTick, 700);
 
+// ======================================================
+// SKY CRYSTALS
+// ======================================================
+
 const skyCrystals = [];
 let nextSkyCrystalId = 1;
 
@@ -450,7 +474,9 @@ function animateSkyCrystal(crystal, targetY) {
   if (
     !skyCrystals.includes(crystal) ||
     crystal.y >= targetY
-  ) return;
+  ) {
+    return;
+  }
 
   crystal.y = Math.min(targetY, crystal.y + 9);
 
@@ -500,6 +526,10 @@ setInterval(() => {
     spawnSkyCrystal();
   }
 }, 60000);
+
+// ======================================================
+// TREES AND BERRY BUSHES
+// ======================================================
 
 const trees = [];
 const berryBushes = [];
@@ -586,6 +616,10 @@ function generateBerryBushes() {
 generateTrees();
 generateBerryBushes();
 
+// ======================================================
+// PLAYERS, INVENTORY, AND STRUCTURES
+// ======================================================
+
 const players = Object.create(null);
 const drops = [];
 const structures = Object.create(null);
@@ -594,73 +628,34 @@ const clamp = (n, a, b) =>
   Math.max(a, Math.min(b, n));
 
 const ITEM_IDS = new Set([
-  "grass",
-  "dirt",
-  "stone",
-  "wood",
-  "plank",
-  "sticks",
-  "fiber",
-  "berries",
-  "rope",
-  "copper_ore",
-  "copper_ingot",
-  "iron_ore",
-  "iron_ingot",
-  "gold_ore",
-  "gold_ingot",
-  "coal",
-  "diamond",
-  "emerald",
-  "obsidian",
-  "crystal",
-  "star_shard",
-  "leather",
-  "gel",
-  "wood_sword",
-  "wood_pick",
-  "wood_shovel",
-  "wood_hoe",
-  "wood_axe",
-  "stone_pick",
-  "copper_pick",
-  "iron_pick",
-  "diamond_pick",
-  "emerald_pick",
+  "grass", "dirt", "stone", "wood", "plank",
+  "sticks", "fiber", "berries", "rope",
+  "copper_ore", "copper_ingot",
+  "iron_ore", "iron_ingot",
+  "gold_ore", "gold_ingot",
+  "coal", "diamond", "emerald",
+  "obsidian", "crystal", "star_shard",
+  "leather", "gel",
+  "wood_sword", "wood_pick", "wood_shovel",
+  "wood_hoe", "wood_axe",
+  "stone_pick", "copper_pick", "iron_pick",
+  "diamond_pick", "emerald_pick",
   "copper_sword",
-  "grappling_hook",
-  "glider",
-  "wood_helmet",
-  "wood_chest",
-  "wood_legs",
+  "grappling_hook", "glider",
+  "wood_helmet", "wood_chest", "wood_legs",
   "wood_boots",
-  "iron_helmet",
-  "iron_chest",
-  "iron_legs",
+  "iron_helmet", "iron_chest", "iron_legs",
   "iron_boots",
-  "gold_helmet",
-  "gold_chest",
-  "gold_legs",
+  "gold_helmet", "gold_chest", "gold_legs",
   "gold_boots",
-  "diamond_helmet",
-  "diamond_chest",
-  "diamond_legs",
-  "diamond_boots",
-  "emerald_helmet",
-  "emerald_chest",
-  "emerald_legs",
-  "emerald_boots",
-  "lantern",
-  "campfire",
-  "build_table",
-  "workbench",
-  "smelter",
-  "wall",
-  "platform",
-  "healing_potion",
-  "storm_bow",
-  "wind_totem",
-  "void_blink"
+  "diamond_helmet", "diamond_chest",
+  "diamond_legs", "diamond_boots",
+  "emerald_helmet", "emerald_chest",
+  "emerald_legs", "emerald_boots",
+  "lantern", "campfire", "build_table",
+  "workbench", "smelter", "wall", "platform",
+  "healing_potion", "storm_bow",
+  "wind_totem", "void_blink"
 ]);
 
 function cleanStack(value) {
@@ -668,7 +663,9 @@ function cleanStack(value) {
     !value ||
     typeof value !== "object" ||
     !ITEM_IDS.has(value.item)
-  ) return null;
+  ) {
+    return null;
+  }
 
   const count = Number(value.count);
 
@@ -676,7 +673,9 @@ function cleanStack(value) {
     !Number.isInteger(count) ||
     count < 1 ||
     count > 64
-  ) return null;
+  ) {
+    return null;
+  }
 
   return {
     item: value.item,
@@ -709,9 +708,10 @@ function cleanLook(value) {
         ? value[key]
         : fallback[key];
 
-    result[key] = /^#[0-9a-fA-F]{6}$/.test(color)
-      ? color
-      : fallback[key];
+    result[key] =
+      /^#[0-9a-fA-F]{6}$/.test(color)
+        ? color
+        : fallback[key];
   }
 
   return result;
@@ -757,7 +757,9 @@ function scheduleTreeRegrowth(x, y, height) {
     if (
       world[y]?.[x] !== 1 ||
       trees.some(t => Math.abs(t.x - x) < 4)
-    ) return;
+    ) {
+      return;
+    }
 
     const tree = createTree(x, y, height);
 
@@ -768,9 +770,8 @@ function scheduleTreeRegrowth(x, y, height) {
 
 function scheduleBerryRegrowth(bush) {
   setTimeout(() => {
-    const current = berryBushes.find(
-      b => b.id === bush.id
-    );
+    const current =
+      berryBushes.find(b => b.id === bush.id);
 
     if (!current) return;
 
@@ -781,7 +782,15 @@ function scheduleBerryRegrowth(bush) {
   }, BERRY_REGROW_TIME);
 }
 
+// ======================================================
+// SOCKET CONNECTIONS
+// ======================================================
+
 io.on("connection", socket => {
+
+  // ----------------------------------------------------
+  // JOIN
+  // ----------------------------------------------------
 
   socket.on("join", payload => {
     if (players[socket.id]) return;
@@ -794,7 +803,10 @@ io.on("connection", socket => {
     const key = sessions.get(token);
 
     if (!key || !accounts[key]) {
-      socket.emit("auth:error", "Please log in again.");
+      socket.emit(
+        "auth:error",
+        "Please log in again."
+      );
       return;
     }
 
@@ -896,6 +908,10 @@ io.on("connection", socket => {
     socket.broadcast.emit("playerJoin", player);
   });
 
+  // ----------------------------------------------------
+  // HOTBAR SYNC
+  // ----------------------------------------------------
+
   socket.on("hotbar:sync", value => {
     const me = players[socket.id];
 
@@ -903,6 +919,10 @@ io.on("connection", socket => {
 
     me.hotbar = cleanSlots(value, 8);
   });
+
+  // ----------------------------------------------------
+  // PLAYER MOVEMENT
+  // ----------------------------------------------------
 
   socket.on("move", p => {
     const me = players[socket.id];
@@ -939,6 +959,10 @@ io.on("connection", socket => {
     socket.broadcast.emit("playerMove", me);
   });
 
+  // ----------------------------------------------------
+  // BLOCK MINING
+  // ----------------------------------------------------
+
   socket.on("break", p => {
     const me = players[socket.id];
 
@@ -950,15 +974,23 @@ io.on("connection", socket => {
     if (
       !validTile(x, y) ||
       !closeEnough(me, x, y, 180)
-    ) return;
-
-    const tile = world[y][x];
-
-    if (!tile || tile === 5 || tile === 16 || tile === 17) {
+    ) {
       return;
     }
 
-    const tool = me.hotbar?.[Number(p.slot)]?.item;
+    const tile = world[y][x];
+
+    if (
+      !tile ||
+      tile === 5 ||
+      tile === 16 ||
+      tile === 17
+    ) {
+      return;
+    }
+
+    const tool =
+      me.hotbar?.[Number(p.slot)]?.item;
 
     const tiers = {
       wood_pick: 1,
@@ -971,7 +1003,7 @@ io.on("connection", socket => {
 
     const tier = tiers[tool] || 0;
 
-    const required = {
+    const required = ({
       3: 1,
       4: 2,
       10: 1,
@@ -982,22 +1014,24 @@ io.on("connection", socket => {
       15: 5,
       18: 6,
       19: 4
-    }[tile] || 0;
+    })[tile] || 0;
 
-    // Dark stone requires an Iron Pickaxe or better.
+    // Dark stone requires Iron Pickaxe or better.
     if (tile === 19 && tier < 4) return;
 
-    // Sky Crystals require an Emerald Pickaxe.
+    // Sky Crystals require Emerald Pickaxe.
     if (tile === 18 && tier < 6) return;
 
-    const correctTier = !required || tier >= required;
+    const correctTier =
+      !required || tier >= required;
 
     const now = Date.now();
 
-    if (now - (me.lastBreakAt || 0) < 180) return;
+    if (now - (me.lastBreakAt || 0) < 180) {
+      return;
+    }
 
     me.lastBreakAt = now;
-
     world[y][x] = 0;
 
     const item = ({
@@ -1043,6 +1077,10 @@ io.on("connection", socket => {
     });
   });
 
+  // ----------------------------------------------------
+  // SKY CRYSTAL MINING
+  // ----------------------------------------------------
+
   socket.on("breakSkyCrystal", payload => {
     const me = players[socket.id];
 
@@ -1062,11 +1100,12 @@ io.on("connection", socket => {
       !me ||
       !Number.isInteger(slot) ||
       me.hotbar?.[slot]?.item !== "emerald_pick"
-    ) return;
+    ) {
+      return;
+    }
 
-    const index = skyCrystals.findIndex(
-      c => c.id === id
-    );
+    const index =
+      skyCrystals.findIndex(c => c.id === id);
 
     if (index < 0) return;
 
@@ -1077,7 +1116,9 @@ io.on("connection", socket => {
         me.x + 12 - crystal.x,
         me.y + 15 - crystal.y
       ) > 190
-    ) return;
+    ) {
+      return;
+    }
 
     skyCrystals.splice(index, 1);
 
@@ -1092,14 +1133,17 @@ io.on("connection", socket => {
     io.emit("skyCrystalRemove", crystal.id);
   });
 
+  // ----------------------------------------------------
+  // TREE BREAKING
+  // ----------------------------------------------------
+
   socket.on("breakTree", id => {
     const me = players[socket.id];
 
     if (!me) return;
 
-    const index = trees.findIndex(
-      t => t.id === Number(id)
-    );
+    const index =
+      trees.findIndex(t => t.id === Number(id));
 
     if (index < 0) return;
 
@@ -1107,19 +1151,22 @@ io.on("connection", socket => {
 
     const centerX = tree.x * TILE + 16;
     const centerY =
-      tree.y * TILE -
-      tree.height * TILE / 2;
+      tree.y * TILE - tree.height * TILE / 2;
 
     if (
       Math.hypot(
         me.x + 12 - centerX,
         me.y + 15 - centerY
       ) > 190
-    ) return;
+    ) {
+      return;
+    }
 
     const now = Date.now();
 
-    if (now - (me.lastBreakAt || 0) < 180) return;
+    if (now - (me.lastBreakAt || 0) < 180) {
+      return;
+    }
 
     me.lastBreakAt = now;
 
@@ -1156,15 +1203,18 @@ io.on("connection", socket => {
     );
   });
 
+  // ----------------------------------------------------
+  // BERRY BUSHES
+  // ----------------------------------------------------
+
   socket.on("harvestBerryBush", id => {
     const me = players[socket.id];
 
-    const reply = result => {
+    const reply = result =>
       socket.emit("berryHarvestResult", {
         id: Number(id),
         ...result
       });
-    };
 
     if (
       !me ||
@@ -1176,9 +1226,8 @@ io.on("connection", socket => {
       });
     }
 
-    const bush = berryBushes.find(
-      b => b.id === Number(id)
-    );
+    const bush =
+      berryBushes.find(b => b.id === Number(id));
 
     if (!bush) {
       return reply({
@@ -1215,6 +1264,10 @@ io.on("connection", socket => {
     scheduleBerryRegrowth(bush);
   });
 
+  // ----------------------------------------------------
+  // BUILD TABLE BREAKING
+  // ----------------------------------------------------
+
   socket.on("breakStructure", p => {
     const me = players[socket.id];
 
@@ -1226,7 +1279,9 @@ io.on("connection", socket => {
     if (
       !validTile(x, y) ||
       !closeEnough(me, x, y, 180)
-    ) return;
+    ) {
+      return;
+    }
 
     const key = `${x},${y}`;
     const structure = structures[key];
@@ -1234,11 +1289,15 @@ io.on("connection", socket => {
     if (
       !structure ||
       structure.kind !== "build_table"
-    ) return;
+    ) {
+      return;
+    }
 
     const now = Date.now();
 
-    if (now - (me.lastBreakAt || 0) < 180) return;
+    if (now - (me.lastBreakAt || 0) < 180) {
+      return;
+    }
 
     me.lastBreakAt = now;
 
@@ -1258,19 +1317,25 @@ io.on("connection", socket => {
     });
   });
 
+  // ----------------------------------------------------
+  // BLOCK PLACEMENT
+  // ----------------------------------------------------
+
   socket.on("place", p => {
     const me = players[socket.id];
 
-    const reply = (ok, reason = "") => {
+    const reply = (ok, reason = "") =>
       socket.emit("placementResult", {
         requestId: p?.requestId,
         ok,
         reason
       });
-    };
 
     if (!me || !p) {
-      return reply(false, "Not connected to the world.");
+      return reply(
+        false,
+        "Not connected to the world."
+      );
     }
 
     const x = Math.floor(Number(p.x));
@@ -1283,11 +1348,17 @@ io.on("connection", socket => {
       ![1, 2, 3, 6, 7, 8, 9].includes(tile) ||
       structures[`${x},${y}`]
     ) {
-      return reply(false, "That space is occupied.");
+      return reply(
+        false,
+        "That space is occupied."
+      );
     }
 
     if (!closeEnough(me, x, y, 170)) {
-      return reply(false, "Move closer to place that block.");
+      return reply(
+        false,
+        "Move closer to place that block."
+      );
     }
 
     const overlaps =
@@ -1297,7 +1368,10 @@ io.on("connection", socket => {
       (y + 1) * TILE > me.y;
 
     if (overlaps) {
-      return reply(false, "You cannot place a block inside yourself.");
+      return reply(
+        false,
+        "You cannot place a block inside yourself."
+      );
     }
 
     world[y][x] = tile;
@@ -1311,14 +1385,17 @@ io.on("connection", socket => {
     reply(true);
   });
 
+  // ----------------------------------------------------
+  // PICKING UP DROPS
+  // ----------------------------------------------------
+
   socket.on("dropPickup", id => {
     const me = players[socket.id];
 
     if (!me || typeof id !== "string") return;
 
-    const index = drops.findIndex(
-      d => d.id === id
-    );
+    const index =
+      drops.findIndex(d => d.id === id);
 
     if (index < 0) return;
 
@@ -1329,7 +1406,9 @@ io.on("connection", socket => {
         drop.x - (me.x + 12),
         drop.y - (me.y + 15)
       ) > 65
-    ) return;
+    ) {
+      return;
+    }
 
     drops.splice(index, 1);
 
@@ -1342,16 +1421,19 @@ io.on("connection", socket => {
     });
   });
 
+  // ----------------------------------------------------
+  // STRUCTURE PLACEMENT
+  // ----------------------------------------------------
+
   socket.on("structure", p => {
     const me = players[socket.id];
 
-    const reply = (ok, reason = "") => {
+    const reply = (ok, reason = "") =>
       socket.emit("placementResult", {
         requestId: p?.requestId,
         ok,
         reason
       });
-    };
 
     if (
       !me ||
@@ -1365,7 +1447,10 @@ io.on("connection", socket => {
         "wind_totem"
       ].includes(p.kind)
     ) {
-      return reply(false, "Invalid structure.");
+      return reply(
+        false,
+        "Invalid structure."
+      );
     }
 
     const x = Math.floor(Number(p.x));
@@ -1377,7 +1462,10 @@ io.on("connection", socket => {
       world[y][x] ||
       structures[`${x},${y}`]
     ) {
-      return reply(false, "That space is occupied or too far away.");
+      return reply(
+        false,
+        "That space is occupied or too far away."
+      );
     }
 
     const overlaps =
@@ -1387,7 +1475,10 @@ io.on("connection", socket => {
       (y + 1) * TILE > me.y;
 
     if (overlaps) {
-      return reply(false, "You cannot place a structure inside yourself.");
+      return reply(
+        false,
+        "You cannot place a structure inside yourself."
+      );
     }
 
     const key = `${x},${y}`;
@@ -1406,6 +1497,10 @@ io.on("connection", socket => {
     reply(true);
   });
 
+  // ----------------------------------------------------
+  // PLAYER-ONLY COMBAT
+  // ----------------------------------------------------
+
   socket.on("attack", p => {
     const me = players[socket.id];
 
@@ -1414,11 +1509,15 @@ io.on("connection", socket => {
       !p ||
       !Number.isFinite(Number(p.x)) ||
       !Number.isFinite(Number(p.y))
-    ) return;
+    ) {
+      return;
+    }
 
     const now = Date.now();
 
-    if (now - (me.lastAttackAt || 0) < 420) return;
+    if (now - (me.lastAttackAt || 0) < 420) {
+      return;
+    }
 
     me.lastAttackAt = now;
 
@@ -1428,7 +1527,9 @@ io.on("connection", socket => {
       !Number.isInteger(slot) ||
       slot < 0 ||
       slot >= 8
-    ) return;
+    ) {
+      return;
+    }
 
     const selectedStack = me.hotbar?.[slot];
     const selectedItem = selectedStack?.item;
@@ -1436,12 +1537,16 @@ io.on("connection", socket => {
     if (
       !selectedStack ||
       selectedStack.count < 1 ||
-      !["wood_sword", "copper_sword"].includes(selectedItem)
-    ) return;
+      ![
+        "wood_sword",
+        "copper_sword"
+      ].includes(selectedItem)
+    ) {
+      return;
+    }
 
     const tx = Number(p.x);
     const ty = Number(p.y);
-
     const facing = Number(p.facing) < 0 ? -1 : 1;
 
     const originX = me.x + 12;
@@ -1458,20 +1563,37 @@ io.on("connection", socket => {
     let hit = false;
 
     for (const target of Object.values(players)) {
-      if (!target || target.id === socket.id) continue;
+      if (
+        !target ||
+        target.id === socket.id
+      ) {
+        continue;
+      }
 
       const cx = target.x + 12;
       const cy = target.y + 15;
 
       if (
         !inFront(cx) ||
-        Math.hypot(cx - originX, cy - originY) > 82 ||
-        Math.hypot(cx - tx, cy - ty) > 48
-      ) continue;
+        Math.hypot(
+          cx - originX,
+          cy - originY
+        ) > 82 ||
+        Math.hypot(
+          cx - tx,
+          cy - ty
+        ) > 48
+      ) {
+        continue;
+      }
 
       target.hp = Math.max(
         0,
-        (Number.isFinite(target.hp) ? target.hp : 100) - damage
+        (
+          Number.isFinite(target.hp)
+            ? target.hp
+            : 100
+        ) - damage
       );
 
       io.emit("playerHealth", {
@@ -1499,8 +1621,14 @@ io.on("connection", socket => {
       break;
     }
 
-    socket.emit("attackResult", { hit });
+    socket.emit("attackResult", {
+      hit
+    });
   });
+
+  // ----------------------------------------------------
+  // ACCOUNT SAVING
+  // ----------------------------------------------------
 
   socket.on("account:save", state => {
     const key = socket.accountKey;
@@ -1510,31 +1638,38 @@ io.on("connection", socket => {
       !accounts[key] ||
       !state ||
       typeof state !== "object"
-    ) return;
+    ) {
+      return;
+    }
 
     const now = Date.now();
 
     if (
       now - (lastSaveAt.get(socket.id) || 0) < 1500
-    ) return;
+    ) {
+      return;
+    }
 
     lastSaveAt.set(socket.id, now);
 
     const me = players[socket.id];
 
     const rawGear =
-      state.gear && typeof state.gear === "object"
+      state.gear &&
+      typeof state.gear === "object"
         ? state.gear
         : {};
 
     const gear = {};
 
-    for (const slot of [
-      "helmet",
-      "chest",
-      "legs",
-      "boots"
-    ]) {
+    for (
+      const slot of [
+        "helmet",
+        "chest",
+        "legs",
+        "boots"
+      ]
+    ) {
       const v = rawGear[slot];
 
       gear[slot] =
@@ -1546,51 +1681,91 @@ io.on("connection", socket => {
     }
 
     const safe = {
-      inventorySlots: cleanSlots(state.inventorySlots, 27),
-      hotbar: cleanSlots(state.hotbar, 8),
-      craftSlots: cleanSlots(state.craftSlots, 4),
-      tableCraftSlots: cleanSlots(state.tableCraftSlots, 9),
-      heldStack: cleanStack(state.heldStack),
+      inventorySlots: cleanSlots(
+        state.inventorySlots,
+        27
+      ),
+
+      hotbar: cleanSlots(
+        state.hotbar,
+        8
+      ),
+
+      craftSlots: cleanSlots(
+        state.craftSlots,
+        4
+      ),
+
+      tableCraftSlots: cleanSlots(
+        state.tableCraftSlots,
+        9
+      ),
+
+      heldStack: cleanStack(
+        state.heldStack
+      ),
+
       gear,
 
       x: me
         ? me.x
         : (
-          Number.isFinite(Number(state.x))
-            ? clamp(Number(state.x), 0, W * TILE - 24)
-            : 150
-        ),
+            Number.isFinite(Number(state.x))
+              ? clamp(
+                  Number(state.x),
+                  0,
+                  W * TILE - 24
+                )
+              : 150
+          ),
 
       y: me
         ? me.y
         : (
-          Number.isFinite(Number(state.y))
-            ? clamp(Number(state.y), 0, H * TILE - 30)
-            : 350
-        ),
+            Number.isFinite(Number(state.y))
+              ? clamp(
+                  Number(state.y),
+                  0,
+                  H * TILE - 30
+                )
+              : 350
+          ),
 
       look: cleanLook(
         me?.look || state.look || {}
       ),
 
       xp: Number.isFinite(Number(state.xp))
-        ? clamp(Math.floor(Number(state.xp)), 0, 1000000)
+        ? clamp(
+            Math.floor(Number(state.xp)),
+            0,
+            1000000
+          )
         : 0,
 
       level: Number.isFinite(Number(state.level))
-        ? clamp(Math.floor(Number(state.level)), 1, 100000)
+        ? clamp(
+            Math.floor(Number(state.level)),
+            1,
+            100000
+          )
         : 1
     };
 
     if (me) {
       me.gear = gear;
       me.hotbar = safe.hotbar;
+
       io.emit("playerMove", me);
     }
 
     accounts[key].state = safe;
     saveAccounts();
   });
+
+  // ----------------------------------------------------
+  // DISCONNECT
+  // ----------------------------------------------------
 
   socket.on("disconnect", () => {
     const me = players[socket.id];
@@ -1622,6 +1797,10 @@ io.on("connection", socket => {
   });
 });
 
+// ======================================================
+// SERVER STATUS
+// ======================================================
+
 app.get("/health", (_req, res) => {
   res.json({
     status: "online",
@@ -1633,5 +1812,7 @@ app.get("/health", (_req, res) => {
 const PORT = process.env.PORT || 3000;
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`Forgebuild server listening on port ${PORT}`);
+  console.log(
+    `Forgebuild server listening on port ${PORT}`
+  );
 });
