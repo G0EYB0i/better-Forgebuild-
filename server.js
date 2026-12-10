@@ -12,7 +12,7 @@ const io = new Server(server, { pingInterval: 25000, pingTimeout: 20000 });
 app.use(express.json({ limit: "100kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
-const W = 420, H = 180, TILE = 32;
+const W = 420, H = 180, TILE = 32; // 3 distinct 140-tile biomes
 const TREE_REGROW_TIME = 60000;
 const BERRY_REGROW_TIME = 45000;
 
@@ -207,17 +207,21 @@ app.post("/api/login", (req, res) => {
 
 function biomeAt(x) {
   const third = W / 3;
-  if (x < third) return "temperate";
+  if (x < third) return "normal";
   if (x < third * 2) return "cold";
-  return "hot";
+  return "warm";
 }
 
 function surfaceAt(x) {
-  return 27 + Math.floor(
+  const biome = biomeAt(x);
+  const base = 27 + Math.floor(
     Math.sin(x * 0.11) * 3 +
     Math.sin(x * 0.037) * 5 +
     Math.sin(x * 0.019) * 2
   );
+  if (biome === "warm") return base + Math.floor(Math.sin(x * 0.16) * 3 + Math.sin(x * 0.043) * 2);
+  if (biome === "cold") return base + Math.floor(Math.sin(x * 0.075) * 2);
+  return base;
 }
 
 function generateWorld() {
@@ -226,11 +230,11 @@ function generateWorld() {
       const surface = surfaceAt(x);
       const biome = biomeAt(x);
       if (y < surface) return 0;
-      if (y === surface) return biome === "cold" ? 23 : biome === "hot" ? 24 : 1;
+      if (y === surface) return biome === "cold" ? 23 : biome === "warm" ? 24 : 1;
       if (y >= 175) return 5;
       const depth = y - surface;
-      if (biome === "cold" && y === surface + 1 && Math.random() < 0.72) return 2;
-      if (biome === "hot" && y <= surface + 4 && Math.random() < 0.76) return 2;
+      if (biome === "cold" && y <= surface + 2 && Math.random() < 0.62) return 2;
+      if (biome === "warm" && y <= surface + 5 && Math.random() < 0.82) return 2;
       const dirtChance = Math.max(0.045, 0.92 - depth * 0.027);
       if (Math.random() < dirtChance) return 2;
       if (y >= 116) {
@@ -380,49 +384,36 @@ function decorateUnderground() {
 decorateUnderground();
 
 // ======================================================
-// WATER TABLE AND FLUID FLOW
+// SURFACE POOLS AND LIGHTWEIGHT FLUID FLOW
 // ======================================================
 
-const WATER_LEVEL_Y = 32;
 const fluidFlow = new Map();
-
-function flowKey(x, y) {
-  return `${x},${y}`;
-}
-
-function generateWaterTable() {
-  for (let x = 1; x < W - 1; x++) {
-    if (world[WATER_LEVEL_Y][x] !== 0) continue;
-
-    world[WATER_LEVEL_Y][x] = 17;
-    world[WATER_LEVEL_Y + 1][x] = 3;
-
-    fluidFlow.set(
-      flowKey(x, WATER_LEVEL_Y),
-      { type: 17, distance: 0 }
-    );
-  }
-}
+function flowKey(x, y) { return `${x},${y}`; }
 
 function generateSurfacePools() {
-  // Small, contained ponds are carved into shallow surface basins.
-  for (let n = 0; n < 18; n++) {
-    const x = 28 + Math.floor(Math.random() * (W - 56));
-    if (x < 28 || x > W - 28) continue;
-    const surface = surfaceAt(x);
-    const width = 2 + Math.floor(Math.random() * 3);
-    for (let dx = -width; dx <= width; dx++) {
-      const xx = x + dx;
-      if (xx < 2 || xx >= W - 2) continue;
-      const sy = surfaceAt(xx);
-      const depth = Math.max(1, Math.floor((width - Math.abs(dx)) / 2));
-      for (let dy = 0; dy <= depth; dy++) {
-        if (world[sy + dy]) {
-          world[sy + dy][xx] = 17;
-          fluidFlow.set(flowKey(xx, sy + dy), { type: 17, distance: 0 });
+  // Five small pools per biome. Cold-biome pools freeze into solid ice.
+  for (let biomeIndex = 0; biomeIndex < 3; biomeIndex++) {
+    const left = biomeIndex * (W / 3) + 12;
+    const right = (biomeIndex + 1) * (W / 3) - 12;
+    const count = 5;
+    for (let n = 0; n < count; n++) {
+      const x = left + Math.floor(Math.random() * (right - left));
+      const surface = surfaceAt(x);
+      const width = 2 + Math.floor(Math.random() * 3);
+      const fluidTile = biomeIndex === 1 ? 25 : 17;
+      for (let dx = -width; dx <= width; dx++) {
+        const xx = x + dx;
+        if (xx < left || xx >= right) continue;
+        const sy = surfaceAt(xx);
+        const depth = Math.max(1, Math.floor((width + 1 - Math.abs(dx)) / 2));
+        // Keep the pool shallow and contained; never create a world-wide waterline.
+        for (let dy = 0; dy <= depth; dy++) {
+          if (sy + dy >= H - 2) continue;
+          world[sy + dy][xx] = fluidTile;
+          if (fluidTile === 17) fluidFlow.set(flowKey(xx, sy + dy), { type: 17, distance: 0 });
         }
+        world[sy + depth + 1][xx] = 3;
       }
-      world[sy + depth + 1][xx] = 3;
     }
   }
 }
@@ -447,7 +438,7 @@ const ITEM_IDS = new Set([
   "gold_ore", "gold_ingot",
   "coal", "diamond", "emerald",
   "obsidian", "crystal", "star_shard",
-  "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "sand",
+  "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "ice", "sand",
   "wood_sword", "wood_pick", "wood_shovel",
   "wood_hoe", "wood_axe",
   "stone_pick", "copper_pick", "iron_pick",
@@ -566,123 +557,45 @@ function makeDrop(x, y, item, amount, by) {
 }
 
 // ======================================================
-// FLUID HELPERS
+// FLUID HELPERS — process only active water cells, not the whole map
 // ======================================================
 
 function isFluidCovered(x, y) {
   if (y <= 0) return true;
-
   const above = world[y - 1]?.[x] || 0;
-
-  return (
-    (above !== 0 && above !== 16 && above !== 17) ||
-    !!structures[`${x},${y - 1}`]
-  );
+  return (above !== 0 && above !== 16 && above !== 17) || !!structures[`${x},${y - 1}`];
 }
 
 function fluidTick() {
-  const active = [];
-
-  for (let y = 1; y < H - 5; y++) {
-    for (let x = 1; x < W - 1; x++) {
-      const type = world[y][x];
-
-      if (type === 16 || type === 17) {
-        const key = flowKey(x, y);
-
-        if (!fluidFlow.has(key)) {
-          fluidFlow.set(key, {
-            type,
-            distance: 0
-          });
-        }
-
-        active.push({
-          x,
-          y,
-          ...fluidFlow.get(key)
-        });
+  // Rotate a small batch through the active set to avoid scanning 75,000+ tiles.
+  const batch = Array.from(fluidFlow.entries()).slice(0, 48);
+  for (const [key, cell] of batch) {
+    fluidFlow.delete(key);
+    const [x, y] = key.split(',').map(Number);
+    if (world[y]?.[x] !== cell.type || isFluidCovered(x, y)) continue;
+    const below = y + 1;
+    let spread = false;
+    if (below < H - 5 && world[below][x] === 0 && !structures[`${x},${below}`]) {
+      world[below][x] = cell.type;
+      fluidFlow.set(flowKey(x, below), { type: cell.type, distance: cell.distance });
+      io.emit('tileUpdate', { x, y: below, tile: cell.type, fluid: true });
+      spread = true;
+    }
+    if (cell.distance < 5) {
+      for (const dx of (Math.random() < 0.5 ? [-1, 1] : [1, -1])) {
+        const nx = x + dx;
+        if (nx < 1 || nx >= W - 1 || world[y][nx] !== 0 || structures[`${nx},${y}`]) continue;
+        world[y][nx] = cell.type;
+        fluidFlow.set(flowKey(nx, y), { type: cell.type, distance: cell.distance + 1 });
+        io.emit('tileUpdate', { x: nx, y, tile: cell.type, fluid: true });
+        spread = true;
+        break;
       }
     }
-  }
-
-  for (const cell of active) {
-    if (
-      world[cell.y]?.[cell.x] !== cell.type ||
-      isFluidCovered(cell.x, cell.y)
-    ) {
-      continue;
-    }
-
-    const maxDistance = cell.type === 17 ? 10 : 4;
-    const below = cell.y + 1;
-
-    if (
-      below < H - 5 &&
-      world[below][cell.x] === 0 &&
-      !structures[`${cell.x},${below}`]
-    ) {
-      world[below][cell.x] = cell.type;
-
-      fluidFlow.set(
-        flowKey(cell.x, below),
-        {
-          type: cell.type,
-          distance: cell.distance
-        }
-      );
-
-      io.emit("tileUpdate", {
-        x: cell.x,
-        y: below,
-        tile: cell.type,
-        fluid: true
-      });
-    }
-
-    if (cell.distance >= maxDistance) continue;
-
-    for (
-      const dx of (
-        Math.random() < 0.5
-          ? [-1, 1]
-          : [1, -1]
-      )
-    ) {
-      const nx = cell.x + dx;
-
-      if (
-        nx < 1 ||
-        nx >= W - 1 ||
-        world[cell.y][nx] !== 0 ||
-        structures[`${nx},${cell.y}`]
-      ) {
-        continue;
-      }
-
-      world[cell.y][nx] = cell.type;
-
-      fluidFlow.set(
-        flowKey(nx, cell.y),
-        {
-          type: cell.type,
-          distance: cell.distance + 1
-        }
-      );
-
-      io.emit("tileUpdate", {
-        x: nx,
-        y: cell.y,
-        tile: cell.type,
-        fluid: true
-      });
-
-      break;
-    }
+    if (spread && cell.distance < 5) fluidFlow.set(key, cell);
   }
 }
-
-setInterval(fluidTick, 700);
+setInterval(fluidTick, 1100);
 
 // ======================================================
 // SKY CRYSTALS
@@ -808,7 +721,7 @@ function createTree(x, y, height) {
     y,
     height,
     biome: biomeAt(x),
-    type: biomeAt(x) === "cold" ? "pine" : biomeAt(x) === "hot" ? "palm" : "oak"
+    type: biomeAt(x) === "cold" ? "pine" : biomeAt(x) === "warm" ? "palm" : "oak"
   };
 }
 
@@ -818,66 +731,43 @@ function createBerryBush(x, y) {
     x,
     y,
     biome: biomeAt(x),
-    type: biomeAt(x) === "cold" ? "frost" : biomeAt(x) === "hot" ? "desert" : "berry",
+    type: biomeAt(x) === "cold" ? "frost" : biomeAt(x) === "warm" ? "desert" : "berry",
     berries: true,
     regrowAt: 0
   };
 }
 
+function safeSurfaceY(x) {
+  for (let y = 2; y < H - 2; y++) {
+    if (![1, 23, 24].includes(world[y]?.[x])) continue;
+    // A plant needs exposed ground, not a submerged tile or an overhanging water/ice cell.
+    if (world[y - 1]?.[x] !== 0) return -1;
+    if ([16, 17, 25].includes(world[y - 2]?.[x])) return -1;
+    return y;
+  }
+  return -1;
+}
+
 function generateTrees() {
   for (let x = 5; x < W - 5; x++) {
-    if (Math.random() > 0.13) continue;
-
-    let surfaceY = -1;
-
-    for (let y = 1; y < H; y++) {
-      if ([1, 23, 24].includes(world[y][x])) {
-        surfaceY = y;
-        break;
-      }
-    }
-
-    if (
-      surfaceY > 0 &&
-      !trees.some(t => Math.abs(t.x - x) < 4)
-    ) {
-      trees.push(
-        createTree(
-          x,
-          surfaceY,
-          3 + Math.floor(Math.random() * 3)
-        )
-      );
-    }
+    if (Math.random() > 0.075) continue;
+    const surfaceY = safeSurfaceY(x);
+    if (surfaceY < 1) continue;
+    const wetNearby = [-1, 0, 1].some(dx => [16, 17, 25].includes(world[surfaceY - 1]?.[x + dx]));
+    if (wetNearby || trees.some(t => Math.abs(t.x - x) < 5)) continue;
+    trees.push(createTree(x, surfaceY, 4 + Math.floor(Math.random() * 3)));
   }
 }
 
 function generateBerryBushes() {
   for (let x = 3; x < W - 3; x++) {
-    if (Math.random() > 0.10) continue;
-
-    let surfaceY = -1;
-
-    for (let y = 1; y < H; y++) {
-      if ([1, 23, 24].includes(world[y][x])) {
-        surfaceY = y;
-        break;
-      }
-    }
-
+    if (Math.random() > 0.055) continue;
+    const surfaceY = safeSurfaceY(x);
     if (surfaceY < 1) continue;
-
-    const tooCloseToTree =
-      trees.some(t => Math.abs(t.x - x) < 2);
-
-    const tooCloseToBush =
-      berryBushes.some(b => Math.abs(b.x - x) < 3);
-
-    if (!tooCloseToTree && !tooCloseToBush) {
-      berryBushes.push(
-        createBerryBush(x, surfaceY)
-      );
-    }
+    const wetNearby = [-1, 0, 1].some(dx => [16, 17, 25].includes(world[surfaceY - 1]?.[x + dx]));
+    const tooCloseToTree = trees.some(t => Math.abs(t.x - x) < 3);
+    const tooCloseToBush = berryBushes.some(b => Math.abs(b.x - x) < 4);
+    if (!wetNearby && !tooCloseToTree && !tooCloseToBush) berryBushes.push(createBerryBush(x, surfaceY));
   }
 }
 
@@ -885,7 +775,7 @@ generateTrees();
 generateBerryBushes();
 
 // ------------------------------------------------------
-// PASSIVE ANIMALS AND SIMPLE SERVER-AUTHORITATIVE AI
+// LOW-COUNT PASSIVE ANIMALS AND LIGHTWEIGHT SERVER AI
 // ------------------------------------------------------
 const animals = [];
 let nextAnimalId = 1;
@@ -897,21 +787,26 @@ function findSurfaceY(x) {
   return surfaceAt(x);
 }
 function spawnAnimals() {
-  for (let i = 0; i < 170; i++) {
-    const x = 8 + Math.floor(Math.random() * (W - 16));
-    const y = findSurfaceY(x);
-    if (world[y]?.[x] === 17 || trees.some(t => Math.abs(t.x - x) < 1)) continue;
-    animals.push({
-      id: nextAnimalId++,
-      type: ANIMAL_TYPES[Math.floor(Math.random() * ANIMAL_TYPES.length)],
-      x: x * TILE + 4,
-      y: y * TILE - 25,
-      vx: 0,
-      direction: Math.random() < 0.5 ? -1 : 1,
-      thinkAt: Date.now() + Math.random() * 3000,
-      hp: 30,
-      biome: biomeAt(x)
-    });
+  // Six animals per biome, 18 total, with extra spacing to reduce crowding.
+  for (let biomeIndex = 0; biomeIndex < 3; biomeIndex++) {
+    const left = biomeIndex * (W / 3) + 8;
+    const right = (biomeIndex + 1) * (W / 3) - 8;
+    for (let i = 0; i < 6; i++) {
+      let x = left + Math.floor(Math.random() * (right - left));
+      let y = findSurfaceY(x);
+      let tries = 0;
+      while (tries++ < 20 && (world[y - 1]?.[x] !== 0 || [16,17,25].includes(world[y]?.[x]) || trees.some(t => Math.abs(t.x - x) < 2))) {
+        x = left + Math.floor(Math.random() * (right - left));
+        y = findSurfaceY(x);
+      }
+      if (world[y - 1]?.[x] !== 0 || [16,17,25].includes(world[y]?.[x])) continue;
+      animals.push({
+        id: nextAnimalId++,
+        type: ANIMAL_TYPES[Math.floor(Math.random() * ANIMAL_TYPES.length)],
+        x: x * TILE + 4, y: y * TILE - 25, direction: Math.random() < 0.5 ? -1 : 1,
+        thinkAt: Date.now() + Math.random() * 3000, hp: 30, biome: biomeAt(x)
+      });
+    }
   }
 }
 spawnAnimals();
@@ -923,20 +818,22 @@ setInterval(() => {
   const now = Date.now();
   for (const a of animals) {
     if (now >= a.thinkAt) {
-      a.direction = Math.random() < 0.42 ? 0 : Math.random() < 0.5 ? -1 : 1;
-      a.thinkAt = now + 1200 + Math.random() * 3200;
+      a.direction = Math.random() < 0.48 ? 0 : (Math.random() < 0.5 ? -1 : 1);
+      a.thinkAt = now + 1800 + Math.random() * 4200;
     }
-    const speed = a.type === "pig" ? 30 : a.type === "sheep" ? 24 : 20;
-    const nextX = a.x + a.direction * speed * 0.5;
-    const tx = clamp(Math.floor((nextX + 12) / TILE), 1, W - 2);
-    const sy = findSurfaceY(tx);
-    const blocked = [2,3,5,17,19].includes(world[sy - 1]?.[tx]) || world[sy]?.[tx] === 17;
-    if (!blocked && a.direction !== 0) a.x = clamp(nextX, 1, W * TILE - 25);
+    if (a.direction) {
+      const speed = a.type === "pig" ? 18 : a.type === "sheep" ? 14 : 12;
+      const nextX = a.x + a.direction * speed;
+      const tx = clamp(Math.floor((nextX + 12) / TILE), 1, W - 2);
+      const sy = findSurfaceY(tx);
+      const safe = world[sy - 1]?.[tx] === 0 && ![16,17,25].includes(world[sy]?.[tx]);
+      if (safe) a.x = clamp(nextX, 1, W * TILE - 25);
+      else a.direction *= -1;
+    }
     a.y = animalGroundY(a);
   }
   io.emit("animalUpdate", animals);
-}, 500);
-
+}, 1000);
 
 function scheduleTreeRegrowth(x, y, height) {
   setTimeout(() => {
@@ -1526,7 +1423,8 @@ io.on("connection", socket => {
       18: "crystal",
       19: "dark_stone",
       23: "snow",
-      24: "sand"
+      24: "sand",
+      25: "ice"
     })[tile] || "stone";
 
     let drop = null;
@@ -1821,7 +1719,7 @@ io.on("connection", socket => {
     if (
       !validTile(x, y) ||
       world[y][x] !== 0 ||
-      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22].includes(tile) ||
+      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25].includes(tile) ||
       structures[`${x},${y}`]
     ) {
       return reply(
