@@ -85,6 +85,7 @@ h2,h3{margin:4px 0 10px}
 <body>
 
 <canvas id="game"></canvas>
+<div id="damageFlash" style="position:fixed;inset:0;background:#ff2020;opacity:0;pointer-events:none;z-index:3"></div>
 
 <div id="login">
 <div>
@@ -241,15 +242,15 @@ plank:["🪵","Planks"],sticks:["🪵","Sticks"],fiber:["🌿","Fiber"],berries:
 copper_ore:["🟠","Copper ore"],copper_ingot:["🟧","Copper ingot"],iron_ore:["⚙️","Iron ore"],iron_ingot:["🔩","Iron ingot"],gold_ore:["🟨","Gold ore"],gold_ingot:["🟡","Gold ingot"],coal:["⚫","Coal"],diamond:["💎","Diamond"],emerald:["🟩","Emerald"],obsidian:["🟪","Obsidian"],
 crystal:["💎","Sky crystal"],star_shard:["✨","Star shard"],leather:["🟤","Leather"],gel:["🟢","Jelly"],
 wood_sword:["🗡️","Wooden sword"],wood_pick:["⛏️","Wooden pickaxe"],wood_shovel:["🪏","Wooden shovel"],wood_hoe:["🔨","Wooden hoe"],wood_axe:["🪓","Wooden axe"],
-stone_pick:["⛏️","Stone pickaxe"],copper_pick:["⛏️","Copper pickaxe"],iron_pick:["⛏️","Iron pickaxe"],diamond_pick:["⛏️","Diamond pickaxe"],emerald_pick:["⛏️","Emerald pickaxe"],copper_sword:["🗡️","Copper sword"],
+stone_pick:["⛏️","Stone pickaxe"],copper_pick:["⛏️","Copper pickaxe"],iron_pick:["⛏️","Iron pickaxe"],diamond_pick:["⛏️","Diamond pickaxe"],emerald_pick:["⛏️","Emerald pickaxe"],copper_sword:["🗡️","Copper sword"],iron_sword:["🗡️","Iron sword"],gold_sword:["🗡️","Gold sword"],diamond_sword:["🗡️","Diamond sword"],emerald_sword:["🗡️","Emerald sword"],
 grappling_hook:["🪝","Grappling hook"],glider:["🪂","Cloud glider"],
 wood_helmet:["🪖","Wood helmet"],wood_chest:["🦺","Wood chestplate"],wood_legs:["🩳","Wood leggings"],wood_boots:["🥾","Wood boots"],
 iron_helmet:["🪖","Iron helmet"],iron_chest:["🦺","Iron chestplate"],iron_legs:["🩳","Iron leggings"],iron_boots:["🥾","Iron boots"],
 gold_helmet:["🪖","Gold helmet"],gold_chest:["🦺","Gold chestplate"],gold_legs:["🩳","Gold leggings"],gold_boots:["🥾","Gold boots"],
 diamond_helmet:["🪖","Diamond helmet"],diamond_chest:["🦺","Diamond chestplate"],diamond_legs:["🩳","Diamond leggings"],diamond_boots:["🥾","Diamond boots"],
 emerald_helmet:["🪖","Emerald helmet"],emerald_chest:["🦺","Emerald chestplate"],emerald_legs:["🩳","Emerald leggings"],emerald_boots:["🥾","Emerald boots"],
-lantern:["🏮","Glow lantern"],campfire:["🔥","Campfire"],build_table:["🛠️","Build Table"],workbench:["🛠️","Workbench"],smelter:["🔥","Smelter"],
-wall:["🧱","Wall"],platform:["🪵","Platform"],healing_potion:["🧪","Healing tonic"],storm_bow:["🏹","Storm bow"],wind_totem:["🌪️","Wind totem"],void_blink:["🌀","Void blink"]
+campfire:["🔥","Campfire"],build_table:["🛠️","Build Table"],workbench:["🛠️","Workbench"],smelter:["🔥","Smelter"],
+wall:["🧱","Wall"],platform:["🪵","Platform"],dark_stone:["⬛","Dark stone"],wind_totem:["🌪️","Wind totem"]
 };
 
 const recipes=[
@@ -269,20 +270,40 @@ const recipes=[
 ["copper_ingot","Copper ingot",{copper_ore:1,coal:1},1,"smelter"],
 ["iron_ingot","Iron ingot",{iron_ore:1,coal:1},1,"smelter"],
 ["gold_ingot","Gold ingot",{gold_ore:1,coal:1},1,"smelter"],
-["copper_sword","Copper sword",{copper_ingot:4,wood:2},1,"table"],
+["copper_sword","Copper sword",{copper_ingot:4,sticks:2},1,"table"],
+["iron_sword","Iron sword",{iron_ingot:4,sticks:2},1,"table"],
+["gold_sword","Gold sword",{gold_ingot:4,sticks:2},1,"table"],
+["diamond_sword","Diamond sword",{diamond:4,sticks:2},1,"table"],
+["emerald_sword","Emerald sword",{emerald:4,diamond:1,sticks:2},1,"table"],
 ["grappling_hook","Grappling hook",{iron_ingot:2,rope:4},1,"table"],
 ["glider","Cloud glider",{fiber:8,rope:3,wood:4,crystal:1},1,"table"],
-["lantern","Glow lantern",{copper_ingot:2,crystal:1},1,"table"],
 ["campfire","Campfire",{wood:6,stone:4},1,"table"],
-["healing_potion","Healing tonic",{gel:2,crystal:1},1,"table"],
-["storm_bow","Storm bow",{wood:6,rope:4,star_shard:1},1,"table"],
+["wood_helmet","Wood helmet",{plank:5},1,"table"],
+["wood_chest","Wood chest",{plank:8},1,"table"],
+["wood_legs","Wood legs",{plank:7},1,"table"],
+["wood_boots","Wood boots",{plank:4},1,"table"],
+["iron_helmet","Iron helmet",{iron_ingot:5},1,"table"],
+["iron_chest","Iron chest",{iron_ingot:8},1,"table"],
+["iron_legs","Iron legs",{iron_ingot:7},1,"table"],
+["iron_boots","Iron boots",{iron_ingot:4},1,"table"],
+["gold_helmet","Gold helmet",{gold_ingot:5},1,"table"],
+["gold_chest","Gold chest",{gold_ingot:8},1,"table"],
+["gold_legs","Gold legs",{gold_ingot:7},1,"table"],
+["gold_boots","Gold boots",{gold_ingot:4},1,"table"],
+["diamond_helmet","Diamond helmet",{diamond:5},1,"table"],
+["diamond_chest","Diamond chest",{diamond:8},1,"table"],
+["diamond_legs","Diamond legs",{diamond:7},1,"table"],
+["diamond_boots","Diamond boots",{diamond:4},1,"table"],
+["emerald_helmet","Emerald helmet",{emerald:5},1,"table"],
+["emerald_chest","Emerald chest",{emerald:8},1,"table"],
+["emerald_legs","Emerald legs",{emerald:7},1,"table"],
+["emerald_boots","Emerald boots",{emerald:4},1,"table"],
 ["wind_totem","Wind totem",{crystal:2,iron_ingot:2,fiber:5},1,"table"],
-["void_blink","Void blink charm",{star_shard:3,crystal:4,copper_ingot:2},1,"table"]
 ];
 
 const tileColors={
 1:"#58a65c",2:"#936744",3:"#8794a5",4:"#d17a42",5:"#343b4d",6:"#b48a57",7:"#6b8fb5",8:"#80512f",9:"#b98550",
-10:"#292d35",11:"#a7aeb5",12:"#d9ad35",13:"#4bd8e8",14:"#38b86a",15:"#29213f",16:"#f06a24",17:"#4badd8",18:"#9a70ff"
+10:"#292d35",11:"#a7aeb5",12:"#d9ad35",13:"#4bd8e8",14:"#38b86a",15:"#29213f",16:"#f06a24",17:"#4badd8",18:"#9a70ff",19:"#25252b"
 };
 
 function resize(){
@@ -445,7 +466,7 @@ document.querySelector("#miniCraftStatus").textContent=
 ready?"Build Table ready! Click the output to collect it.":"Put 1 wood in each of the 4 squares (4 wood total).";
 
 document.querySelector("#craftStatus").textContent=
-hasBuildTableNearby()?"Build Table nearby: advanced recipes unlocked. Make sticks in its 3×3 grid by stacking 2 planks vertically.":"Basic recipes only. Make sticks at a Build Table by stacking 2 planks vertically.";
+hasBuildTableNearby()?"Build Table nearby: advanced recipes unlocked. Make sticks in its 3×3 grid by stacking 2 planks vertically.":"All tools and armor are listed here. Advanced recipes require a nearby Build Table.";
 
 document.querySelector("#recipes").innerHTML=
 recipes.map(([id,name,cost,n,level])=>{
@@ -951,14 +972,15 @@ lastNetwork=0;
 camera.x=Math.round(me.x-innerWidth/2);
 camera.y=Math.round(me.y-innerHeight/2);
 renderUI();
-socket.emit("move",{x:me.x,y:me.y,vx:0,vy:0,facing,look:appearance});
+socket.emit("move",{x:me.x,y:me.y,vx:0,vy:0,facing,look:appearance,gear});
 notify("Welcome to Forgebuild. Your adventure starts with nothing.");
 });
 
 socket.on("playerJoin",p=>players[p.id]=p);
-socket.on("playerHealth",d=>{if(d?.id===myId){hp=Math.max(0,d.hp);document.querySelector("#hp").textContent=hp;}else if(players[d?.id])players[d.id].hp=d.hp;});
+socket.on("playerHealth",d=>{if(d?.id===myId){hp=Math.max(0,d.hp);document.querySelector("#hp").textContent=hp;const f=document.querySelector("#damageFlash");f.style.opacity=".32";setTimeout(()=>f.style.opacity="0",100);}else if(players[d?.id])players[d.id].hp=d.hp;});
+socket.on("dropPhysics",list=>{if(Array.isArray(list))drops=list;});
 socket.on("attackResult",result=>{
-  if(result?.hit)notify("Sword hit!");
+  if(result?.hit){notify("Hit!");const f=document.querySelector("#damageFlash");f.style.opacity=".32";setTimeout(()=>f.style.opacity="0",100);}
 });
 socket.on("playerMove",p=>{
 if(!p||p.id===myId)return;
@@ -1037,6 +1059,7 @@ if(k==="c"&&!e.repeat)toggle("craft");
 if(k==="m"&&!e.repeat)showMap=!showMap;
 if("12345678".includes(k)){selected=Number(k)-1;renderUI();}
 if(k==="g"&&!e.repeat)useGrapple();
+if(k==="q"&&!e.repeat)dropHeldItem();
 });
 addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
 addEventListener("blur",()=>keys={});
@@ -1053,7 +1076,7 @@ document.addEventListener("visibilitychange",()=>{
     if(!socket.connected){
       socket.connect();
     }else{
-      socket.emit("move",{x:me.x,y:me.y,vx:0,vy:0,facing,look:appearance});
+      socket.emit("move",{x:me.x,y:me.y,vx:0,vy:0,facing,look:appearance,gear});
     }
   }
 });
@@ -1065,7 +1088,7 @@ mouse.y=e.clientY;
 
 canvas.addEventListener("mousedown",e=>{
 if(!me)return;
-if(e.button===0){if(["wood_sword","copper_sword"].includes(hotbar[selected]?.item))attackTarget();else mineOrUse();}
+if(e.button===0){if(tryWindTotem())return;if(playerUnderMouse()){attackTarget();return;}if(["wood_sword","copper_sword"].includes(hotbar[selected]?.item))attackTarget();else mineOrUse();}
 if(e.button===2)placeTile();
 });
 addEventListener("mouseup",e=>{if(e.button===0)stopMining();});
@@ -1219,13 +1242,32 @@ function requestPlacement(eventName,payload,item){
   socket.emit(eventName,{...payload,requestId});
 }
 
+function playerUnderMouse(){
+ const wx=mouse.x+camera.x,wy=mouse.y+camera.y;
+ return Object.values(players).some(p=>p&&p.id!==myId&&wx>=p.x-8&&wx<=p.x+32&&wy>=p.y-8&&wy<=p.y+38);
+}
+function tryWindTotem(){
+ const wx=mouse.x+camera.x,wy=mouse.y+camera.y,t=tileAt(wx,wy);
+ const target=structures[`${t.x},${t.y}`];
+ if(target?.kind==="wind_totem"&&Math.hypot((t.x*TILE+16)-(me.x+12),(t.y*TILE+16)-(me.y+15))<110){
+   me.vy=-720;me.vx+=(me.x+12<t.x*TILE+16?-130:130);me.onGround=false;
+   for(let i=0;i<3;i++)setTimeout(()=>{if(me)me.vy=Math.min(me.vy,-420);},i*70);
+   notify("The Wind Totem launches you upward!");return true;
+ }
+ return false;
+}
+function dropHeldItem(){
+ const stack=hotbar[selected];if(!stack)return;
+ const amount=1,item=stack.item;stack.count--;if(stack.count<=0)hotbar[selected]=null;
+ socket.emit("item:drop",{item,amount,x:me.x+12,y:me.y+12});renderUI();
+}
 function attackTarget(){
   if(!me||!socket.connected)return;
   const now=performance.now();if(now-lastAttackAt<420)return;
   lastAttackAt=now;swingUntil=now+220;
   const wx=mouse.x+camera.x,wy=mouse.y+camera.y;
   socket.emit("hotbar:sync",hotbar);
-  socket.emit("attack",{x:wx,y:wy,facing,slot:selected});
+  socket.emit("attack",{x:wx,y:wy,facing,slot:selected,item:hotbar[selected]?.item||null});
 }
 
 function mineOrUse(){
@@ -1304,29 +1346,14 @@ renderUI();
 return;
 }
 
-if(item==="healing_potion"&&stack.count){
-stack.count--;
-if(stack.count<=0)hotbar[selected]=null;
-hp=Math.min(100,hp+35);
-notify("Restored health");
-renderUI();
-return;
-}
 
-if(["campfire","build_table","workbench","smelter","lantern","wind_totem"].includes(item)&&stack?.count){
+if(["campfire","build_table","workbench","smelter","wind_totem"].includes(item)&&stack?.count){
 if(world[t.y]?.[t.x]||structures[`${t.x},${t.y}`]){notify("That space is occupied!");return;}
 if(t.x*TILE<me.x+PLAYER_W&& (t.x+1)*TILE>me.x && t.y*TILE<me.y+PLAYER_H && (t.y+1)*TILE>me.y){notify("You cannot place a block inside yourself!");return;}
 requestPlacement("structure",{kind:item,x:t.x,y:t.y},item);
 return;
 }
 
-if(item==="void_blink"&&stack?.count){
-stack.count--;
-if(stack.count<=0)hotbar[selected]=null;
-me.x=wx;me.y=wy;me.vx=0;me.vy=0;
-renderUI();
-notify("Void blink!");
-}
 }
 
 function placeTile(){
@@ -1337,14 +1364,14 @@ const stack=hotbar[selected];
 const item=stack?.item;
 if(Math.hypot(wx-me.x,wy-me.y)>150)return;
 
-if(["campfire","build_table","workbench","smelter","lantern","wind_totem"].includes(item)&&stack?.count){
+if(["campfire","build_table","workbench","smelter","wind_totem"].includes(item)&&stack?.count){
 if(world[t.y]?.[t.x]||structures[`${t.x},${t.y}`]){notify("That space is occupied!");return;}
 if(t.x*TILE<me.x+PLAYER_W&& (t.x+1)*TILE>me.x && t.y*TILE<me.y+PLAYER_H && (t.y+1)*TILE>me.y){notify("You cannot place a block inside yourself!");return;}
 requestPlacement("structure",{kind:item,x:t.x,y:t.y},item);
 return;
 }
 
-const map={dirt:2,stone:3,grass:1,wall:6,platform:7,wood:8,plank:9};
+const map={dirt:2,stone:3,grass:1,wall:6,platform:7,wood:8,plank:9,obsidian:15,dark_stone:10};
 const tile=map[item];
 if(tile&&stack?.count>0){
   requestPlacement("place",{...t,tile},item);
@@ -1481,11 +1508,6 @@ function drawStructure(kind,px,py){
     ctx.fillStyle="#a56c3d";ctx.fillRect(px+4,py+5,24,8);
     ctx.fillStyle="#704323";ctx.fillRect(px+6,py+18,5,13);ctx.fillRect(px+21,py+18,5,13);
     ctx.fillStyle="#d2a16a";ctx.fillRect(px+8,py+7,16,2);
-  }else if(kind==="lantern"){
-    ctx.fillStyle="#4a3422";ctx.fillRect(px+14,py+2,4,5);
-    ctx.fillStyle="#d5a54c";ctx.fillRect(px+8,py+7,16,20);
-    ctx.fillStyle="#ffe58b";ctx.fillRect(px+11,py+10,10,14);
-    ctx.fillStyle="#8d642f";ctx.fillRect(px+6,py+6,20,3);ctx.fillRect(px+6,py+26,20,3);
   }else if(kind==="smelter"){
     ctx.fillStyle="#555d69";ctx.fillRect(px+4,py+7,24,23);
     ctx.fillStyle="#242b35";ctx.fillRect(px+8,py+12,16,12);
@@ -1515,18 +1537,21 @@ const playerTileX=Math.max(0,Math.min(W-1,Math.floor((me.x+PLAYER_W/2)/TILE)));
 let surfaceY=27;
 for(let row=1;row<H;row++){if(world[row]?.[playerTileX]===1){surfaceY=row;break;}}
 const underground=playerTileY>surfaceY;
-if(underground){
-  ctx.fillStyle="#654a35";ctx.fillRect(0,0,w,h);
+{
+  const sky=ctx.createLinearGradient(0,0,0,h);
+  sky.addColorStop(0,"#78c8e5");sky.addColorStop(1,"#d9eff0");
+  ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+  let visibleSurfaceY=surfaceY;
+  const surfaceScreenY=visibleSurfaceY*TILE-camera.y;
+  ctx.save();ctx.beginPath();ctx.rect(0,Math.max(0,surfaceScreenY),w,h-Math.max(0,surfaceScreenY));ctx.clip();
+  ctx.fillStyle="#654a35";ctx.fillRect(0,Math.max(0,surfaceScreenY),w,h);
   const seedX=Math.floor(camera.x/96),seedY=Math.floor(camera.y/96);
   for(let gy=-1;gy<Math.ceil(h/48)+1;gy++)for(let gx=-1;gx<Math.ceil(w/48)+1;gx++){
     const hash=Math.abs(Math.sin((gx+seedX)*127.1+(gy+seedY)*311.7)*43758.5453);
     if(hash>.54){ctx.fillStyle=hash>.82?"#77736b":"#806044";ctx.fillRect(gx*48-(camera.x%48),gy*48-(camera.y%48),48,48);}
     if(hash<.18){ctx.fillStyle="#4e4a45";ctx.fillRect(gx*48+14-(camera.x%48),gy*48+10-(camera.y%48),20,14);}
   }
-}else{
-  const sky=ctx.createLinearGradient(0,0,0,h);
-  sky.addColorStop(0,"#78c8e5");sky.addColorStop(1,"#d9eff0");
-  ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+  ctx.restore();
 }
 
 const sx=Math.max(0,Math.floor(camera.x/TILE));
@@ -1554,6 +1579,7 @@ if(t===15){ctx.fillStyle="#594b78";ctx.fillRect(px+5,py+5,22,22);}
 if(t===16){ctx.fillStyle="#ffb347";ctx.fillRect(px+3,py+7,26,18);ctx.fillStyle="#ffdf74";ctx.fillRect(px+9,py+11,12,7);}
 if(t===17){ctx.fillStyle="#8be0f5";ctx.fillRect(px+1,py+4,30,9);ctx.fillStyle="#d1f7ff";ctx.fillRect(px+4,py+6,9,2);}
 if(t===18){ctx.fillStyle="#d8c0ff";ctx.fillRect(px+10,py+4,12,24);ctx.fillStyle="#ffffff";ctx.fillRect(px+13,py+8,4,8);}
+if(t===19){ctx.fillStyle="#101014";ctx.fillRect(px+5,py+7,8,7);ctx.fillRect(px+18,py+17,9,8);}
 if(t===8){ctx.fillStyle="#a87543";ctx.fillRect(px+5,py+4,22,24);ctx.fillStyle="#684126";ctx.fillRect(px+10,py+4,3,24);ctx.fillRect(px+22,py+4,2,24);}
 if(t===9){ctx.fillStyle="#d19a5d";ctx.fillRect(px+2,py+3,28,7);ctx.fillRect(px+2,py+13,28,7);ctx.fillRect(px+2,py+23,28,7);ctx.strokeStyle="#704321";ctx.strokeRect(px+2,py+3,28,27);}
 }
@@ -1611,10 +1637,10 @@ if(!p)continue;
 const px=Math.round(p.x-camera.x),py=Math.round(p.y-camera.y);
 const look=p.look||{};
 const shirt=look.shirt||"#3b82f6",pants=look.pants||"#34445f",skin=look.skin||"#d9a078",hair=look.hair||"#49301f";
-ctx.fillStyle=hair;ctx.fillRect(px+4,py,16,7);ctx.fillRect(px+3,py+4,3,8);
-ctx.fillStyle=skin;ctx.fillRect(px+4,py+6,16,10);
-ctx.fillStyle="#172033";ctx.fillRect(px+8,py+10,2,2);ctx.fillRect(px+15,py+10,2,2);
-ctx.fillStyle=shirt;ctx.fillRect(px+2,py+16,20,9);ctx.fillRect(px,py+17,4,9);ctx.fillRect(px+20,py+17,4,9);
+ctx.fillStyle=hair;ctx.fillRect(4,py,16,7);ctx.fillRect(3,py+4,3,8);
+ctx.fillStyle=skin;ctx.fillRect(4,py+6,16,10);
+ctx.fillStyle="#172033";ctx.fillRect((p.facing??facing)>0?15:6,py+10,2,2);
+ctx.fillStyle=shirt;ctx.fillRect(2,py+16,20,9);ctx.fillRect(0,py+17,4,9);ctx.fillRect(20,py+17,4,9);
 const pg=p.gear||{};
 const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43cbd6",emerald:"#35a96c"})[String(id||"").split("_")[0]]||"#986333";
 if(pg.chest){ctx.fillStyle=armorColor(pg.chest);ctx.fillRect(px+2,py+15,20,11);ctx.fillStyle="#c18a50";ctx.fillRect(px+4,py+17,16,2);}
@@ -1720,7 +1746,7 @@ for(const d of drops){
 }
 
 if(ts-lastNetwork>80&&socket.connected){
-socket.emit("move",{x:me.x,y:me.y,vx:me.vx,vy:me.vy,facing,look:appearance});
+socket.emit("move",{x:me.x,y:me.y,vx:me.vx,vy:me.vy,facing,look:appearance,gear});
 lastNetwork=ts;
 }
 
