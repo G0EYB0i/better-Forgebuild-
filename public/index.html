@@ -333,7 +333,7 @@ const recipes=[
 
 const tileColors={
 1:"#58a65c",2:"#936744",3:"#8794a5",4:"#d17a42",5:"#343b4d",6:"#b48a57",7:"#6b8fb5",8:"#80512f",9:"#b98550",
-10:"#292d35",11:"#a7aeb5",12:"#d9ad35",13:"#4bd8e8",14:"#38b86a",15:"#29213f",16:"#f06a24",17:"#4badd8",18:"#9a70ff",19:"#25252b"
+10:"#292d35",11:"#a7aeb5",12:"#d9ad35",13:"#4bd8e8",14:"#38b86a",15:"#29213f",16:"#f06a24",17:"#4badd8",18:"#9a70ff",19:"#25252b",20:"#c77b43",21:"#aeb8c2",22:"#e7bd43"
 };
 
 function resize(){
@@ -1383,9 +1383,13 @@ function tryWindTotem(){
  return false;
 }
 function dropHeldItem(){
+ if(!me||!socket.connected)return;
  const stack=hotbar[selected];if(!stack)return;
- const amount=1,item=stack.item;stack.count--;if(stack.count<=0)hotbar[selected]=null;
- socket.emit("item:drop",{item,amount,x:me.x+12,y:me.y+12});renderUI();
+ const amount=1,item=stack.item;
+ stack.count--;if(stack.count<=0)hotbar[selected]=null;
+ socket.emit("item:drop",{item,amount});
+ socket.emit("hotbar:sync",hotbar);
+ renderUI();
 }
 function attackTarget(){
   if(!me||!socket.connected)return;
@@ -1498,7 +1502,9 @@ requestPlacement("structure",{kind:item,x:t.x,y:t.y},item);
 return;
 }
 
-const map={dirt:2,stone:3,grass:1,wall:6,platform:7,wood:8,plank:9,obsidian:15,dark_stone:19};
+const map={dirt:2,stone:3,grass:1,wall:6,platform:7,wood:8,plank:9,obsidian:15,dark_stone:19,
+  copper_ore:4,coal:10,iron_ore:11,gold_ore:12,diamond:13,emerald:14,
+  copper_ingot:20,iron_ingot:21,gold_ingot:22};
 const tile=map[item];
 if(tile&&stack?.count>0){
   requestPlacement("place",{...t,tile},item);
@@ -1688,6 +1694,9 @@ if(t===13){ctx.fillStyle="#9affff";ctx.fillRect(px+9,py+6,12,17);}
 if(t===14){ctx.fillStyle="#a5ffd0";ctx.fillRect(px+8,py+8,15,14);}
 if(t===15){ctx.fillStyle="#594b78";ctx.fillRect(px+5,py+5,22,22);}
 if(t===16){ctx.fillStyle="#ffb347";ctx.fillRect(px+3,py+7,26,18);ctx.fillStyle="#ffdf74";ctx.fillRect(px+9,py+11,12,7);}
+if(t===20){ctx.fillStyle="#f0a36b";ctx.fillRect(px+5,py+7,22,18);ctx.fillStyle="#9a4f2d";ctx.fillRect(px+8,py+10,16,12);}
+if(t===21){ctx.fillStyle="#e4ebf0";ctx.fillRect(px+5,py+7,22,18);ctx.fillStyle="#8795a3";ctx.fillRect(px+8,py+10,16,12);}
+if(t===22){ctx.fillStyle="#ffe47b";ctx.fillRect(px+5,py+7,22,18);ctx.fillStyle="#bd8b25";ctx.fillRect(px+8,py+10,16,12);}
 if(t===17){ctx.fillStyle="#8be0f5";ctx.fillRect(px+1,py+4,30,9);ctx.fillStyle="#d1f7ff";ctx.fillRect(px+4,py+6,9,2);}
 if(t===18){ctx.fillStyle="#d8c0ff";ctx.fillRect(px+10,py+4,12,24);ctx.fillStyle="#ffffff";ctx.fillRect(px+13,py+8,4,8);}
 if(t===19){ctx.fillStyle="#101014";ctx.fillRect(px+5,py+7,8,7);ctx.fillRect(px+18,py+17,9,8);ctx.fillStyle="#594633";ctx.fillRect(px+3,py+24,5,3);ctx.fillRect(px+23,py+4,4,3);}
