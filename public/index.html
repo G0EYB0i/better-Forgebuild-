@@ -78,6 +78,14 @@ h2,h3{margin:4px 0 10px}
 .craft-row{display:flex;align-items:center;justify-content:center;gap:10px;margin:8px 0}
 .section-title{font-weight:bold;margin:12px 0 6px}
 #heldItem{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);background:#17243a;border:1px solid #ffe082;border-radius:7px;padding:6px 12px;z-index:6;display:none;pointer-events:none}
+#chatPanel{position:fixed;left:14px;bottom:76px;width:min(440px,calc(100vw - 28px));height:280px;display:none;z-index:8;background:#101827ed;border:1px solid #7186a5;border-radius:10px;padding:10px;box-shadow:0 8px 28px #0008}
+#chatMessages{height:205px;overflow-y:auto;overflow-wrap:anywhere;font-size:13px;padding:4px;background:#0b1422aa;border-radius:6px}
+.chat-line{padding:3px 2px;border-bottom:1px solid #ffffff12}
+#chatForm{display:flex;gap:6px;margin-top:7px}
+#chatInput{margin:0;min-width:0;flex:1}
+#chatSend{flex:0 0 auto}
+#chatHint{font-size:11px;color:#a9bbd3;margin-top:4px}
+.admin-name{color:#ffd76a;font-weight:700}
 @media(max-width:650px){
 .table-workspace{grid-template-columns:1fr}
 #tableCraft{width:96vw}
@@ -149,7 +157,7 @@ h2,h3{margin:4px 0 10px}
   </div>
   <div class="inv-side">
     <div>
-      <div class="section-title">Armor</div>
+      <div class="section-title">Armor & Crown</div>
       <div id="gear" class="armor-row"></div>
     </div>
     <div>
@@ -193,11 +201,22 @@ h2,h3{margin:4px 0 10px}
 </div>
 
 <div id="help" class="panel muted">
-A/D or arrows: move · Hold W in water: swim up · Space: jump · Left click: chop/mine/use/harvest · Right click: place · E: inventory · C: craft · G: grapple · Shift: glide · 1–8: hotbar
+A/D or arrows: move · W in water: swim up · Space: jump · Left click: mine/use · Right click: place · E: inventory · C: craft · T: world chat · G: grapple · Shift: glide · 1–8: hotbar
 </div>
 
 <div id="hotbar"></div>
 <div id="heldItem"></div>
+<div id="chatPanel" aria-label="World chat">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+    <b>World Chat</b><span class="muted">T to close · Enter to send</span>
+  </div>
+  <div id="chatMessages" aria-live="polite"></div>
+  <form id="chatForm">
+    <input id="chatInput" maxlength="240" autocomplete="off" placeholder="Message or admin command..." aria-label="Chat message">
+    <button id="chatSend" type="submit">Send</button>
+  </form>
+  <div id="chatHint">Messages are visible to everyone in this world. Admin commands are checked by the server.</div>
+</div>
 <div id="mineProgress"><div id="mineProgressFill"></div></div>
 <div id="notice">Explore. Build. Discover.</div>
 
@@ -226,6 +245,9 @@ let heldStack=null;
 let mining=null;
 let authToken=null, accountState=null;
 let worldEntered=false;
+let isAdmin=false;
+let adminFlying=false;
+let chatOpen=false;
 let appearance={shirt:"#3b82f6",pants:"#34445f",skin:"#d9a078",hair:"#49301f"};
 let remoteTargets=Object.create(null);
 let swingUntil=0;
@@ -241,7 +263,7 @@ let craftSlots=Array(4).fill(null);
 let tableCraftSlots=Array(9).fill(null);
 
 let gear={
-helmet:null,chest:null,legs:null,boots:null
+helmet:null,chest:null,legs:null,boots:null,crown:null
 };
 
 const items={
@@ -258,7 +280,7 @@ gold_helmet:["🪖","Gold helmet"],gold_chest:["🦺","Gold chestplate"],gold_le
 diamond_helmet:["🪖","Diamond helmet"],diamond_chest:["🦺","Diamond chestplate"],diamond_legs:["🩳","Diamond leggings"],diamond_boots:["🥾","Diamond boots"],
 emerald_helmet:["🪖","Emerald helmet"],emerald_chest:["🦺","Emerald chestplate"],emerald_legs:["🩳","Emerald leggings"],emerald_boots:["🥾","Emerald boots"],
 campfire:["🔥","Campfire"],build_table:["🛠️","Build Table"],workbench:["🛠️","Workbench"],smelter:["🔥","Smelter"],
-wall:["🧱","Wall"],platform:["🪵","Platform"],dark_stone:["⬛","Dark stone"],wind_totem:["🌪️","Wind totem"]
+wall:["🧱","Wall"],platform:["🪵","Platform"],dark_stone:["⬛","Dark stone"],wind_totem:["🌪️","Wind totem"],admin_crown:["👑","Admin Crown"]
 };
 
 const recipes=[
@@ -344,6 +366,11 @@ function awardXP(amount){
 }
 
 function takeDamage(amount){
+  if(me&&(me.crownEquipped===true||gear.crown==="admin_crown")){
+    hp=100;
+    document.querySelector("#hp").textContent=hp;
+    return;
+  }
   hp=Math.max(0,hp-Math.max(0,Math.floor(amount)));
   document.querySelector("#hp").textContent=hp;
   if(hp<=0&&me){
@@ -535,7 +562,15 @@ return getSlots(area)?.[Number(index)]||null;
 function setSlot(area,index,value){
 if(area==="gear"){
 gear[index]=value?.item||null;
-if(me)me.gear={...gear};
+if(me){
+  me.gear={...gear};
+  if(index==="crown"){
+    me.crownEquipped=gear.crown==="admin_crown";
+    if(me.crownEquipped){hp=100;document.querySelector("#hp").textContent=hp;}
+    if(socket.connected)socket.emit("crown:equip",me.crownEquipped);
+    saveAccountState();
+  }
+}
 return;
 }
 const slots=getSlots(area);
@@ -548,6 +583,7 @@ if(slot==="helmet")return /^(wood|iron|gold|diamond|emerald)_helmet$/.test(item)
 if(slot==="chest")return /^(wood|iron|gold|diamond|emerald)_chest$/.test(item);
 if(slot==="legs")return /^(wood|iron|gold|diamond|emerald)_legs$/.test(item);
 if(slot==="boots")return /^(wood|iron|gold|diamond|emerald)_boots$/.test(item);
+if(slot==="crown")return item==="admin_crown";
 return false;
 }
 
@@ -974,6 +1010,7 @@ berryBushes=d.berryBushes||[];
 skyCrystals=d.skyCrystals||[];
 me=players[myId];
 if(!me){notify("Player data was not received");return;}
+isAdmin=!!(d.isAdmin||me.isAdmin);
 accountState=d.savedState||accountState||{};
 if(Array.isArray(accountState.inventorySlots))inventorySlots=Array.from({length:27},(_,i)=>accountState.inventorySlots[i]||null);
 if(Array.isArray(accountState.hotbar))hotbar=Array.from({length:8},(_,i)=>accountState.hotbar[i]||null);
@@ -1068,12 +1105,81 @@ else delete structures[d.key];
 renderUI();
 });
 
+
+function openChat(){
+  if(!me||chatOpen)return;
+  chatOpen=true;
+  document.querySelector("#chatPanel").style.display="block";
+  keys={};
+  setTimeout(()=>document.querySelector("#chatInput").focus(),0);
+}
+function closeChat(){
+  chatOpen=false;
+  document.querySelector("#chatPanel").style.display="none";
+  document.querySelector("#chatInput").blur();
+  keys={};
+}
+function appendChatMessage(message){
+  if(!message)return;
+  const row=document.createElement("div");
+  row.className="chat-line";
+  const name=document.createElement("strong");
+  name.textContent=(message.username||"Player")+": ";
+  if(message.isAdmin)name.className="admin-name";
+  const body=document.createElement("span");
+  body.textContent=String(message.text||"").slice(0,240);
+  row.append(name,body);
+  const box=document.querySelector("#chatMessages");
+  box.appendChild(row);
+  while(box.children.length>100)box.removeChild(box.firstChild);
+  box.scrollTop=box.scrollHeight;
+}
+document.querySelector("#chatForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const input=document.querySelector("#chatInput");
+  const text=input.value.trim();
+  if(!text||!socket.connected)return;
+  if(text.startsWith("/")){
+    socket.emit("admin:command",{command:text});
+  }else{
+    socket.emit("chat:send",{text});
+  }
+  input.value="";
+});
+socket.on("chat:message",appendChatMessage);
+socket.on("chat:history",messages=>{
+  document.querySelector("#chatMessages").textContent="";
+  if(Array.isArray(messages))messages.slice(-100).forEach(appendChatMessage);
+});
+socket.on("chat:error",message=>notify(message||"Chat message could not be sent."));
+socket.on("admin:result",result=>notify(result?.message||"Admin command processed."));
+socket.on("admin:inventory",data=>{
+  if(!data)return;
+  if(Array.isArray(data.inventorySlots))inventorySlots=Array.from({length:27},(_,i)=>data.inventorySlots[i]||null);
+  if(Array.isArray(data.hotbar))hotbar=Array.from({length:8},(_,i)=>data.hotbar[i]||null);
+  renderUI();
+  saveAccountState();
+});
+socket.on("admin:status",state=>{
+  adminFlying=!!state?.flying;
+  if(me)me.flying=adminFlying;
+  notify(adminFlying?"Admin flight enabled. Hold W/Space to rise and S to descend.":"Admin flight disabled.");
+});
+socket.on("admin:state",state=>{
+  isAdmin=!!state?.isAdmin;
+  adminFlying=!!state?.flying;
+  if(me){me.isAdmin=isAdmin;me.flying=adminFlying;}
+});
+socket.on("server:notice",message=>notify(String(message||"Server notice")));
+
 addEventListener("keydown",e=>{
 const k=e.key.toLowerCase();
 const typing=e.target&&["INPUT","TEXTAREA"].includes(e.target.tagName);
+if(k==="t"&&!typing&&!e.repeat){e.preventDefault();chatOpen?closeChat():openChat();return;}
 if(typing)return;
 keys[k]=true;
 if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(k))e.preventDefault();
+if(k==="escape"&&chatOpen){closeChat();return;}
 if(k==="e"&&!e.repeat)toggle("inv");
 if(k==="c"&&!e.repeat)toggle("craft");
 if(k==="m"&&!e.repeat)showMap=!showMap;
@@ -1656,6 +1762,7 @@ const pg=p.gear||{};
 const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43cbd6",emerald:"#35a96c"})[String(id||"").split("_")[0]]||"#986333";
 if(pg.chest){ctx.fillStyle=armorColor(pg.chest);ctx.fillRect(px+2,py+15,20,11);ctx.fillStyle="#c18a50";ctx.fillRect(px+4,py+17,16,2);}
 if(pg.helmet){ctx.fillStyle=armorColor(pg.helmet);ctx.fillRect(px+2,py-2,20,8);ctx.fillRect(px+1,py+3,22,3);ctx.fillStyle="#c18a50";ctx.fillRect(px+5,py-1,14,2);}
+if(pg.crown==="admin_crown"){ctx.fillStyle="#f4c542";ctx.fillRect(px+3,py-8,18,5);ctx.fillRect(px+3,py-12,4,6);ctx.fillRect(px+10,py-15,4,9);ctx.fillRect(px+17,py-12,4,6);ctx.fillStyle="#fff1a6";ctx.fillRect(px+6,py-7,3,2);}
 ctx.fillStyle=pants;ctx.fillRect(px+4,py+24,7,6);ctx.fillRect(px+13,py+24,7,6);
 ctx.fillStyle="#30251e";ctx.fillRect(px+3,py+29,8,2);ctx.fillRect(px+13,py+29,8,2);
 if(pg.legs){ctx.fillStyle=armorColor(pg.legs);ctx.fillRect(px+4,py+24,7,6);ctx.fillRect(px+13,py+24,7,6);ctx.fillStyle="#c18a50";ctx.fillRect(px+5,py+25,2,3);ctx.fillRect(px+14,py+25,2,3);}
@@ -1720,7 +1827,12 @@ if(left&&!right)facing=-1;
 else if(right&&!left)facing=1;
 me.facing=facing;
 
-if(inWater&&swimUp){me.vy=Math.max(-230,me.vy-520*dt);}
+if(adminFlying && isAdmin){
+  const rise=!!(keys.w||keys[" "]||keys.arrowup);
+  const descend=!!(keys.s||keys.arrowdown);
+  me.vy=(Number(descend)-Number(rise))*300;
+  me.onGround=false;
+}else if(inWater&&swimUp){me.vy=Math.max(-230,me.vy-520*dt);}
 else if(jump&&me.onGround){me.vy=-375;me.onGround=false;}
 gliding=!!(keys.shift&&countItem("glider")>0);
 
@@ -1732,7 +1844,9 @@ me.vy+=dy/(dist||1)*500*dt;
 if(dist<30)grapple=null;
 }
 
-if(inWater){
+if(adminFlying && isAdmin){
+  me.vy=Math.max(-300,Math.min(me.vy,300));
+}else if(inWater){
   me.vy+=(swimUp?-180:260)*dt;
   me.vy*=Math.max(0,1-2.2*dt);
   me.vy=Math.max(-230,Math.min(me.vy,190));
@@ -1745,7 +1859,7 @@ me.onGround=false;
 const incomingFallSpeed=me.vy;
 movePlayer(me.vx*dt,me.vy*dt);
 const landedInWater=playerInWater();
-if(me.onGround&&incomingFallSpeed>560&&!landedInWater){
+if(!adminFlying&&me.onGround&&incomingFallSpeed>560&&!landedInWater){
   takeDamage(Math.ceil((incomingFallSpeed-560)/24)+4);
 }
 
@@ -1763,7 +1877,7 @@ lastNetwork=ts;
 }
 
 document.querySelector("#statText").textContent=
-`x ${Math.floor(me.x/TILE)} · y ${Math.floor(me.y/TILE)} · ${gliding?"Gliding":"Exploring"}`;
+`x ${Math.floor(me.x/TILE)} · y ${Math.floor(me.y/TILE)} · ${adminFlying?"Flying":gliding?"Gliding":"Exploring"}`;
 
 requestAnimationFrame(physics);
 }
