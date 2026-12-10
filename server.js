@@ -22,7 +22,7 @@ const OWNER_USERNAME = (
 ).toLowerCase();
 // Set OWNER_PASSWORD in your hosting environment before creating the owner account.
 // This prevents another player from registering G0EY and receiving admin access.
-const OWNER_PASSWORD = process.env.OWNER_PASSWORD || "";
+const OWNER_PASSWORD = process.env.OWNER_PASSWORD || "Chestnut28";
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const ACCOUNTS_FILE = path.join(DATA_DIR, "accounts.json");
@@ -67,6 +67,15 @@ function cleanName(value) {
 
 function passwordHash(password, salt) {
   return crypto.scryptSync(password, salt, 64).toString("hex");
+}
+
+// Keep the existing owner account synchronized with OWNER_PASSWORD.
+// The password is stored as a salted scrypt hash, never as plain text.
+if (OWNER_PASSWORD && accounts[OWNER_USERNAME]) {
+  const ownerSalt = crypto.randomBytes(16).toString("hex");
+  accounts[OWNER_USERNAME].salt = ownerSalt;
+  accounts[OWNER_USERNAME].passwordHash = passwordHash(OWNER_PASSWORD, ownerSalt);
+  saveAccounts();
 }
 
 function validCredentials(username, password) {
