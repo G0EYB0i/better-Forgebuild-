@@ -1196,8 +1196,13 @@ io.on("connection", socket => {
     }
 
     if (command === "give") {
-      const item = String(args[0] || "").toLowerCase();
-      const amount = clamp(Math.floor(Number(args[1]) || 1), 1, 64);
+      // Accept either /give iron_ore 12 or /give iron ore 12.
+      let amount = 1;
+      if (args.length > 1 && /^\d+$/.test(String(args[args.length - 1]))) {
+        amount = clamp(Math.floor(Number(args.pop()) || 1), 1, 64);
+      }
+      const rawItem = args.join(" ").trim().toLowerCase();
+      const item = rawItem.replace(/[\s-]+/g, "_");
       if (!ITEM_IDS.has(item)) {
         tell("Unknown item: " + item);
         socket.emit("admin:result", { ok: false, message: "Unknown item: " + item });
@@ -1804,6 +1809,7 @@ io.on("connection", socket => {
     );
     drop.vx = facing * 95;
     drop.vy = -75;
+    drop.pickupAfter = Date.now() + 1400;
     io.emit("dropPhysics", drops);
   });
 
@@ -1822,6 +1828,7 @@ io.on("connection", socket => {
     if (index < 0) return;
 
     const drop = drops[index];
+    if (drop.by === socket.id && Date.now() < (drop.pickupAfter || 0)) return;
 
     if (
       Math.hypot(
