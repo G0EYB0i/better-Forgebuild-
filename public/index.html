@@ -423,9 +423,12 @@ function pixelPattern(id){
 }
 function itemIcon(id){return id==="build_table"?"<span class=\"build-table-icon\"></span>":pixelPattern(id)}
 function drawPixelItem(id,x,y,size=16){
- const colors=itemPalette(id),seed=String(id||"item").split("").reduce((a,c)=>a+c.charCodeAt(0),0),unit=size/8;
- ctx.fillStyle=colors[0];ctx.fillRect(x+unit,y+unit,size-unit*2,size-unit*2);
- for(let yy=1;yy<7;yy++)for(let xx=1;xx<7;xx++){const n=(xx*13+yy*7+seed)%11;if(n<8){ctx.fillStyle=colors[(n+1)%colors.length];ctx.fillRect(x+xx*unit,y+yy*unit,unit,unit);}}
+ // Draw the exact same pixel rectangles used by the hotbar SVG icon.
+ const svg=pixelPattern(id),unit=size/16;
+ const rects=svg.matchAll(/<rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)" fill="([^"]+)"\s*\/>/g);
+ let drew=false;
+ for(const m of rects){ctx.fillStyle=m[5];ctx.fillRect(x+Number(m[1])*unit,y+Number(m[2])*unit,Number(m[3])*unit,Number(m[4])*unit);drew=true;}
+ if(!drew){const colors=itemPalette(id);ctx.fillStyle=colors[1];ctx.fillRect(x+2*unit,y+2*unit,12*unit,12*unit);ctx.fillStyle=colors[2];ctx.fillRect(x+4*unit,y+4*unit,8*unit,5*unit);}
 }
 
 function awardXP(amount){
@@ -1915,6 +1918,7 @@ if(s.kind==="build_table"){
 for(const a of animals){
  const ax=Math.round(a.x-camera.x),ay=Math.round(a.y-camera.y);
  ctx.save();
+ if((a.direction??1)<0){ctx.translate(2*ax+32,0);ctx.scale(-1,1);}
  if(a.type==="cow"){
   ctx.fillStyle="#eee9dc";ctx.fillRect(ax+1,ay+7,24,14);ctx.fillRect(ax+19,ay+3,9,11);
   ctx.fillStyle="#594438";ctx.fillRect(ax+5,ay+9,6,5);ctx.fillRect(ax+17,ay+15,6,4);
