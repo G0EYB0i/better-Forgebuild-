@@ -284,7 +284,7 @@ gold_helmet:["🪖","Gold helmet"],gold_chest:["🦺","Gold chestplate"],gold_le
 diamond_helmet:["🪖","Diamond helmet"],diamond_chest:["🦺","Diamond chestplate"],diamond_legs:["🩳","Diamond leggings"],diamond_boots:["🥾","Diamond boots"],
 emerald_helmet:["🪖","Emerald helmet"],emerald_chest:["🦺","Emerald chestplate"],emerald_legs:["🩳","Emerald leggings"],emerald_boots:["🥾","Emerald boots"],
 campfire:["🔥","Campfire"],build_table:["🛠️","Build Table"],workbench:["🛠️","Workbench"],smelter:["🔥","Smelter"],
-wall:["","Wall"],platform:["","Platform"],dark_stone:["","Dark stone"],wind_totem:["","Wind totem"],admin_crown:["","Admin Crown"],snow:["","Snow"],sand:["","Sand"]
+wall:["","Wall"],platform:["","Platform"],dark_stone:["","Dark stone"],wind_totem:["","Wind totem"],admin_crown:["","Admin Crown"],snow:["","Snow"],ice:["","Ice"],sand:["","Sand"]
 };
 
 const recipes=[
@@ -337,7 +337,7 @@ const recipes=[
 
 const tileColors={
 1:"#58a65c",2:"#936744",3:"#8794a5",4:"#d17a42",5:"#343b4d",6:"#b48a57",7:"#6b8fb5",8:"#80512f",9:"#b98550",
-10:"#292d35",11:"#a7aeb5",12:"#d9ad35",13:"#4bd8e8",14:"#38b86a",15:"#29213f",16:"#f06a24",17:"#4badd8",18:"#9a70ff",19:"#25252b",20:"#c77b43",21:"#aeb8c2",22:"#e7bd43",23:"#d9efff",24:"#d7b16f"
+10:"#292d35",11:"#a7aeb5",12:"#d9ad35",13:"#4bd8e8",14:"#38b86a",15:"#29213f",16:"#f06a24",17:"#4badd8",18:"#9a70ff",19:"#25252b",20:"#c77b43",21:"#aeb8c2",22:"#e7bd43",23:"#d9efff",24:"#d7b16f",25:"#a9e5f5"
 };
 
 function resize(){
@@ -384,6 +384,8 @@ function pixelPattern(id){
    else if(v.endsWith("_shovel")){rect(5,1,6,5,c[2]);rect(6,2,4,3,c[3]);}
    else if(v.endsWith("_hoe")){rect(7,2,7,2,c[2]);rect(11,3,2,3,c[1]);}
    else {rect(3,2,4,3,c[2]);rect(5,4,6,2,c[1]);}
+ }else if(v==="snow"||v==="ice"){
+   rect(2,4,12,8,v==="ice"?c[1]:c[2]);rect(4,2,8,3,c[3]);rect(3,12,10,2,c[0]);rect(7,5,2,5,c[3]);
  }else if(/_(helmet|chest|legs|boots)$/.test(v)){
    if(v.endsWith("helmet")){rect(3,4,10,7,c[1]);rect(5,2,6,3,c[2]);rect(2,8,12,3,c[0]);rect(5,6,2,2,c[3]);}
    else if(v.endsWith("chest")){rect(3,3,10,10,c[1]);rect(1,4,3,5,c[0]);rect(12,4,3,5,c[0]);rect(6,4,4,6,c[2]);}
@@ -1143,7 +1145,7 @@ remoteTargets[p.id]={x:p.x,y:p.y};
 socket.on("playerLeave",id=>{delete players[id];delete remoteTargets[id];});
 socket.on("animalUpdate",list=>{if(Array.isArray(list))animals=list;});
 socket.on("animalRemove",id=>animals=animals.filter(a=>a.id!==id));
-socket.on("animalHit",d=>{if(d?.id)notify("Animal hit");});
+socket.on("animalHit",d=>{if(d?.id){const a=animals.find(x=>x.id===d.id);if(a)a.hp=d.hp;notify("Animal hit");}});
 
 socket.on("tileUpdate",d=>{
 if(world[d.y]&&d.x>=0&&d.x<world[d.y].length)world[d.y][d.x]=d.tile;
@@ -1312,7 +1314,14 @@ mouse.y=e.clientY;
 
 canvas.addEventListener("mousedown",e=>{
 if(!me)return;
-if(e.button===0){if(tryWindTotem())return;if(playerUnderMouse()){attackTarget();return;}if(["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword"].includes(hotbar[selected]?.item))attackTarget();else mineOrUse();}
+if(e.button===0){
+  if(tryWindTotem())return;
+  const wx=mouse.x+camera.x,wy=mouse.y+camera.y;
+  const animal=animals.find(a=>Math.hypot((a.x+12)-wx,(a.y+12)-wy)<34&&Math.hypot((a.x+12)-(me.x+12),(a.y+12)-(me.y+15))<105);
+  const sword=["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword"].includes(hotbar[selected]?.item);
+  if(animal&&!sword){notify("Equip a sword to hunt animals.");return;}
+  if(playerUnderMouse()||animal||sword)attackTarget();else mineOrUse();
+}
 if(e.button===2)placeTile();
 });
 addEventListener("mouseup",e=>{if(e.button===0)stopMining();});
@@ -1604,7 +1613,7 @@ return;
 
 const map={dirt:2,stone:3,grass:1,wall:6,platform:7,wood:8,plank:9,obsidian:15,dark_stone:19,
   copper_ore:4,coal:10,iron_ore:11,gold_ore:12,diamond:13,emerald:14,
-  copper_ingot:20,iron_ingot:21,gold_ingot:22};
+  copper_ingot:20,iron_ingot:21,gold_ingot:22,snow:23,sand:24,ice:25};
 const tile=map[item];
 if(tile&&stack?.count>0){
   requestPlacement("place",{...t,tile},item);
@@ -1664,9 +1673,18 @@ const x=tree.x*TILE-camera.x,ground=tree.y*TILE-camera.y,trunkHeight=tree.height
 ctx.fillStyle=tree.type==="palm"?"#9b6a37":tree.type==="pine"?"#76583d":"#79502f";
 ctx.fillRect(x+11,ground-trunkHeight,10,trunkHeight);
 if(tree.type==="pine"){
-  const top=ground-trunkHeight-18;ctx.fillStyle="#315b67";
-  for(let i=0;i<4;i++){const yy=top+i*22,w=62-i*10;ctx.fillRect(x+16-w/2,yy,w,27);}
-  ctx.fillStyle="#bfe4ef";ctx.fillRect(x-5,top+2,12,5);ctx.fillRect(x+29,top+24,13,5);
+  const top=ground-trunkHeight-22;
+  // Layered triangular boughs with stepped snow caps for a clearer pine silhouette.
+  for(let i=0;i<5;i++){
+    const yy=top+i*20, half=12+i*7;
+    ctx.fillStyle=i%2?"#285766":"#326d78";
+    ctx.fillRect(x+16-half,yy+10,half*2,18);
+    ctx.fillRect(x+16-half+6,yy+2,half*2-12,10);
+    ctx.fillStyle="#c9edf5";
+    ctx.fillRect(x+16-half+5,yy+1,Math.max(10,half*2-10),4);
+    ctx.fillRect(x+16-half,yy+10,8,4);
+  }
+  ctx.fillStyle="#eafaff";ctx.fillRect(x+10,top-2,12,4);
 }else if(tree.type==="palm"){
   ctx.fillStyle="#397b3d";
   ctx.fillRect(x-28,ground-trunkHeight-13,43,9);ctx.fillRect(x+16,ground-trunkHeight-13,43,9);
@@ -1797,8 +1815,7 @@ const px=x*TILE-camera.x,py=y*TILE-camera.y;
 ctx.fillStyle=tileColors[t]||"#777";
 if(t===17){ctx.globalAlpha=0.76;ctx.fillRect(px,py,TILE,TILE);ctx.globalAlpha=1;}
 else ctx.fillRect(px,py,TILE,TILE);
-ctx.strokeStyle="#0002";
-ctx.strokeRect(px,py,TILE,TILE);
+if ((x % 4 === 0) && (y % 4 === 0)) { ctx.strokeStyle="#0001"; ctx.strokeRect(px,py,TILE,TILE); }
 if(t===4){ctx.fillStyle="#ffb36b";ctx.fillRect(px+10,py+10,10,10);}
 if(t===10){ctx.fillStyle="#080a0d";ctx.fillRect(px+5,py+8,7,6);ctx.fillRect(px+19,py+18,8,7);}
 if(t===11){ctx.fillStyle="#d8e0e7";ctx.fillRect(px+7,py+8,8,7);ctx.fillRect(px+19,py+19,7,6);}
@@ -1815,6 +1832,7 @@ if(t===18){ctx.fillStyle="#d8c0ff";ctx.fillRect(px+10,py+4,12,24);ctx.fillStyle=
 if(t===19){ctx.fillStyle="#101014";ctx.fillRect(px+5,py+7,8,7);ctx.fillRect(px+18,py+17,9,8);ctx.fillStyle="#594633";ctx.fillRect(px+3,py+24,5,3);ctx.fillRect(px+23,py+4,4,3);}
 if(t===23){ctx.fillStyle="#f4fbff";ctx.fillRect(px+4,py+5,9,4);ctx.fillRect(px+18,py+19,10,5);}
 if(t===24){ctx.fillStyle="#f0d08e";ctx.fillRect(px+4,py+7,8,4);ctx.fillRect(px+19,py+20,9,4);}
+if(t===25){ctx.fillStyle="#e8fbff";ctx.fillRect(px+3,py+5,12,3);ctx.fillRect(px+17,py+19,11,3);ctx.fillStyle="#75c5e0";ctx.fillRect(px+8,py+12,3,8);ctx.fillRect(px+21,py+6,3,7);}
 if(t===8){ctx.fillStyle="#a87543";ctx.fillRect(px+5,py+4,22,24);ctx.fillStyle="#684126";ctx.fillRect(px+10,py+4,3,24);ctx.fillRect(px+22,py+4,2,24);}
 if(t===9){ctx.fillStyle="#d19a5d";ctx.fillRect(px+2,py+3,28,7);ctx.fillRect(px+2,py+13,28,7);ctx.fillRect(px+2,py+23,28,7);ctx.strokeStyle="#704321";ctx.strokeRect(px+2,py+3,28,27);}
 }
@@ -1866,6 +1884,7 @@ for(const a of animals){
   ctx.fillStyle="#75484d";ctx.fillRect(ax+4,ay+20,4,7);ctx.fillRect(ax+20,ay+20,4,7);
  }
  ctx.fillStyle="#25232a";ctx.fillRect(ax+25,ay+8,2,2);
+ if(Number.isFinite(a.hp)&&a.hp<30){ctx.fillStyle="#351d24";ctx.fillRect(ax,ay-5,30,3);ctx.fillStyle="#d95a5a";ctx.fillRect(ax,ay-5,30*Math.max(0,a.hp/30),3);}
  ctx.restore();
 }
 
