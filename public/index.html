@@ -234,6 +234,7 @@ const PLAYER_W=24,PLAYER_H=30;
 const MAX_STACK=64;
 
 let world=[],players={},drops=[],structures={},trees=[],berryBushes=[],animals=[],skyCrystals=[];
+let miniMapCanvas=null, miniMapDirty=true;
 let me=null,myId=null;
 let camera={x:0,y:0};
 let keys={};
@@ -1098,6 +1099,7 @@ socket.on("init",d=>{
 myId=d.id;
 if(Number.isFinite(d.W))W=d.W;if(Number.isFinite(d.H))H=d.H;
 world=d.world||[];
+miniMapDirty=true;
 players=d.players||{};
 drops=d.drops||[];
 structures=d.structures||{};
@@ -1148,7 +1150,7 @@ socket.on("animalRemove",id=>animals=animals.filter(a=>a.id!==id));
 socket.on("animalHit",d=>{if(d?.id){const a=animals.find(x=>x.id===d.id);if(a)a.hp=d.hp;notify("Animal hit");}});
 
 socket.on("tileUpdate",d=>{
-if(world[d.y]&&d.x>=0&&d.x<world[d.y].length)world[d.y][d.x]=d.tile;
+if(world[d.y]&&d.x>=0&&d.x<world[d.y].length){world[d.y][d.x]=d.tile;miniMapDirty=true;}
 if(d.drop&&!drops.some(existing=>existing.id===d.drop.id))drops.push(d.drop);
 
 });
@@ -1686,10 +1688,27 @@ if(tree.type==="pine"){
   }
   ctx.fillStyle="#eafaff";ctx.fillRect(x+10,top-2,12,4);
 }else if(tree.type==="palm"){
-  ctx.fillStyle="#397b3d";
-  ctx.fillRect(x-28,ground-trunkHeight-13,43,9);ctx.fillRect(x+16,ground-trunkHeight-13,43,9);
-  ctx.fillRect(x-16,ground-trunkHeight-27,25,10);ctx.fillRect(x+20,ground-trunkHeight-27,25,10);
-  ctx.fillStyle="#6cae45";ctx.fillRect(x-25,ground-trunkHeight-15,26,4);ctx.fillRect(x+26,ground-trunkHeight-15,26,4);
+  // Warm-biome palm: segmented leaning trunk, layered fronds and coconuts.
+  const crownY=ground-trunkHeight-12;
+  ctx.fillStyle="#8a5b2e";
+  for(let i=0;i<tree.height;i++){
+    const lean=Math.floor(i*0.7);
+    ctx.fillRect(x+12+lean,ground-(i+1)*TILE,8, TILE);
+    ctx.fillStyle=i%2?"#a8753d":"#704522";
+    ctx.fillRect(x+13+lean,ground-(i+1)*TILE+8,6,3);
+    ctx.fillStyle="#8a5b2e";
+  }
+  const cx=x+16+Math.floor(tree.height*0.7);
+  const fronds=[[-42,-16,-22,8],[-34,-30,-18,8],[-18,-38,-18,8],[2,-42,18,8],[22,-34,22,8],[34,-20,20,8],[-28,-7,-18,7],[12,-9,25,7]];
+  for(let i=0;i<fronds.length;i++){
+    const [ox,oy,w,h]=fronds[i];
+    ctx.fillStyle=i%2?"#2f7138":"#438d42";
+    ctx.fillRect(cx+ox,crownY+oy,w,h);
+    ctx.fillStyle="#75b94e";
+    ctx.fillRect(cx+ox+(w<0?-w+2:2),crownY+oy+2,Math.max(5,Math.abs(w)-7),3);
+  }
+  ctx.fillStyle="#704522";ctx.fillRect(cx-7,crownY-5,5,7);ctx.fillRect(cx+3,crownY-4,5,7);
+  ctx.fillStyle="#b17a3c";ctx.fillRect(cx-6,crownY-5,3,3);ctx.fillRect(cx+4,crownY-4,3,3);
 }else{
   const leafTop=ground-trunkHeight-32;ctx.fillStyle="#246b32";
   ctx.fillRect(x-32,leafTop+16,96,48);ctx.fillRect(x-16,leafTop,64,80);
@@ -1707,9 +1726,12 @@ if(bush.type==="frost"){
  if(bush.berries){ctx.fillStyle="#8be5ff";ctx.fillRect(x+12,ground-24,4,4);ctx.fillRect(x+23,ground-17,4,4);}return;
 }
 if(bush.type==="desert"){
- ctx.fillStyle="#54753b";ctx.fillRect(x+3,ground-12,26,10);ctx.fillRect(x+8,ground-20,7,12);ctx.fillRect(x+19,ground-17,7,9);
- ctx.fillStyle="#91ad54";ctx.fillRect(x+9,ground-20,4,5);ctx.fillRect(x+20,ground-17,4,4);
- if(bush.berries){ctx.fillStyle="#e7a54a";ctx.fillRect(x+14,ground-14,4,4);ctx.fillRect(x+23,ground-12,4,4);}return;
+ // Warm-biome thorn scrub with woody stems, layered sage leaves and seed pods.
+ ctx.fillStyle="#79502e";ctx.fillRect(x+14,ground-17,4,17);ctx.fillRect(x+7,ground-12,3,9);ctx.fillRect(x+23,ground-13,3,10);
+ ctx.fillStyle="#526f35";ctx.fillRect(x+2,ground-15,13,9);ctx.fillRect(x+8,ground-23,12,11);ctx.fillRect(x+18,ground-18,13,10);
+ ctx.fillStyle="#83a94d";ctx.fillRect(x+5,ground-16,8,4);ctx.fillRect(x+11,ground-23,7,4);ctx.fillRect(x+21,ground-18,7,4);
+ ctx.fillStyle="#b6c86b";ctx.fillRect(x+12,ground-21,3,3);ctx.fillRect(x+24,ground-16,3,3);
+ if(bush.berries){ctx.fillStyle="#d99a42";ctx.fillRect(x+8,ground-12,4,4);ctx.fillRect(x+23,ground-10,4,4);ctx.fillStyle="#f3d27a";ctx.fillRect(x+9,ground-12,2,2);}return;
 }
 ctx.fillStyle="#245b32";
 ctx.fillRect(x+5,ground-17,22,15);
@@ -1815,7 +1837,7 @@ const px=x*TILE-camera.x,py=y*TILE-camera.y;
 ctx.fillStyle=tileColors[t]||"#777";
 if(t===17){ctx.globalAlpha=0.76;ctx.fillRect(px,py,TILE,TILE);ctx.globalAlpha=1;}
 else ctx.fillRect(px,py,TILE,TILE);
-if ((x % 4 === 0) && (y % 4 === 0)) { ctx.strokeStyle="#0001"; ctx.strokeRect(px,py,TILE,TILE); }
+
 if(t===4){ctx.fillStyle="#ffb36b";ctx.fillRect(px+10,py+10,10,10);}
 if(t===10){ctx.fillStyle="#080a0d";ctx.fillRect(px+5,py+8,7,6);ctx.fillRect(px+19,py+18,8,7);}
 if(t===11){ctx.fillStyle="#d8e0e7";ctx.fillRect(px+7,py+8,8,7);ctx.fillRect(px+19,py+19,7,6);}
@@ -1950,13 +1972,18 @@ if(showMap){
   ctx.fillStyle="#101827eF";ctx.fillRect(20,80,panelW,190);
   ctx.fillStyle="#d9efff";ctx.font="14px system-ui";ctx.textAlign="left";
   ctx.fillText("WORLD MAP — players and terrain",32,102);
-  ctx.fillStyle="#78c8e5";ctx.fillRect(mapX,mapY,mapW,mapH);
-  const cw=mapW/W,ch=mapH/H;
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-    const tile=world[y]?.[x];if(!tile)continue;
-    ctx.fillStyle=tileColors[tile]||"#777";
-    ctx.fillRect(mapX+x*cw,mapY+y*ch,Math.max(1,cw+.25),Math.max(1,ch+.25));
+  if(!miniMapCanvas){miniMapCanvas=document.createElement("canvas");miniMapCanvas.width=W;miniMapCanvas.height=H;miniMapDirty=true;}
+  if(miniMapDirty){
+    const mctx=miniMapCanvas.getContext("2d");
+    mctx.fillStyle="#78c8e5";mctx.fillRect(0,0,W,H);
+    for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++){
+      const tile=world[yy]?.[xx];if(!tile)continue;
+      mctx.fillStyle=tileColors[tile]||"#777";mctx.fillRect(xx,yy,1,1);
+    }
+    miniMapDirty=false;
   }
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(miniMapCanvas,mapX,mapY,mapW,mapH);
   for(const p of Object.values(players)){
     if(!p)continue;
     ctx.fillStyle=p.id===myId?"#ffe082":"#ff8c79";
