@@ -12,7 +12,7 @@ const io = new Server(server, { pingInterval: 25000, pingTimeout: 20000 });
 app.use(express.json({ limit: "100kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
-const W = 180, H = 145, TILE = 32;
+const W = 420, H = 180, TILE = 32;
 const TREE_REGROW_TIME = 60000;
 const BERRY_REGROW_TIME = 45000;
 
@@ -205,45 +205,42 @@ app.post("/api/login", (req, res) => {
 // WORLD GENERATION
 // ======================================================
 
+function biomeAt(x) {
+  const third = W / 3;
+  if (x < third) return "temperate";
+  if (x < third * 2) return "cold";
+  return "hot";
+}
+
+function surfaceAt(x) {
+  return 27 + Math.floor(
+    Math.sin(x * 0.11) * 3 +
+    Math.sin(x * 0.037) * 5 +
+    Math.sin(x * 0.019) * 2
+  );
+}
+
 function generateWorld() {
-  const map = Array.from({ length: H }, (_, y) =>
+  return Array.from({ length: H }, (_, y) =>
     Array.from({ length: W }, (_, x) => {
-      const surface =
-        27 +
-        Math.floor(
-          Math.sin(x * 0.11) * 3 +
-          Math.sin(x * 0.037) * 5
-        );
-
+      const surface = surfaceAt(x);
+      const biome = biomeAt(x);
       if (y < surface) return 0;
-      if (y === surface) return 1;
-      if (y >= 140) return 5;
-
+      if (y === surface) return biome === "cold" ? 23 : biome === "hot" ? 24 : 1;
+      if (y >= 175) return 5;
       const depth = y - surface;
-
-      const dirtChance = Math.max(
-        0.045,
-        0.92 - depth * 0.027
-      );
-
+      if (biome === "cold" && y === surface + 1 && Math.random() < 0.72) return 2;
+      if (biome === "hot" && y <= surface + 4 && Math.random() < 0.76) return 2;
+      const dirtChance = Math.max(0.045, 0.92 - depth * 0.027);
       if (Math.random() < dirtChance) return 2;
-
       if (y >= 116) {
-        const darkStoneChance = Math.min(
-          0.94,
-          0.42 + (y - 116) * 0.032
-        );
-
+        const darkStoneChance = Math.min(0.94, 0.42 + (y - 116) * 0.032);
         if (Math.random() < darkStoneChance) return 19;
       }
-
       return 3;
     })
   );
-
-  return map;
 }
-
 const world = generateWorld();
 
 // ======================================================
@@ -257,7 +254,7 @@ function decorateUnderground() {
     { tile: 11, minY: 30, maxY: 100, count: 22 },
     { tile: 12, minY: 60, maxY: 90, count: 14 },
     { tile: 13, minY: 100, maxY: 120, count: 10 },
-    { tile: 14, minY: 120, maxY: 139, count: 8 }
+    { tile: 14, minY: 120, maxY: 169, count: 12 }
   ];
 
   for (const vein of veins) {
@@ -340,7 +337,7 @@ function decorateUnderground() {
       8 + Math.floor(Math.random() * (W - 16));
 
     const cy =
-      112 + Math.floor(Math.random() * 25);
+      125 + Math.floor(Math.random() * 38);
 
     const radius =
       2 + Math.floor(Math.random() * 3);
@@ -407,7 +404,29 @@ function generateWaterTable() {
   }
 }
 
-generateWaterTable();
+function generateSurfacePools() {
+  // Small, contained ponds are carved into shallow surface basins.
+  for (let n = 0; n < 18; n++) {
+    const x = 28 + Math.floor(Math.random() * (W - 56));
+    if (x < 28 || x > W - 28) continue;
+    const surface = surfaceAt(x);
+    const width = 2 + Math.floor(Math.random() * 3);
+    for (let dx = -width; dx <= width; dx++) {
+      const xx = x + dx;
+      if (xx < 2 || xx >= W - 2) continue;
+      const sy = surfaceAt(xx);
+      const depth = Math.max(1, Math.floor((width - Math.abs(dx)) / 2));
+      for (let dy = 0; dy <= depth; dy++) {
+        if (world[sy + dy]) {
+          world[sy + dy][xx] = 17;
+          fluidFlow.set(flowKey(xx, sy + dy), { type: 17, distance: 0 });
+        }
+      }
+      world[sy + depth + 1][xx] = 3;
+    }
+  }
+}
+generateSurfacePools();
 
 // ======================================================
 // PLAYERS, INVENTORY, AND STRUCTURES
@@ -428,7 +447,7 @@ const ITEM_IDS = new Set([
   "gold_ore", "gold_ingot",
   "coal", "diamond", "emerald",
   "obsidian", "crystal", "star_shard",
-  "leather", "gel",
+  "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "sand",
   "wood_sword", "wood_pick", "wood_shovel",
   "wood_hoe", "wood_axe",
   "stone_pick", "copper_pick", "iron_pick",
@@ -787,7 +806,9 @@ function createTree(x, y, height) {
     id: nextTreeId++,
     x,
     y,
-    height
+    height,
+    biome: biomeAt(x),
+    type: biomeAt(x) === "cold" ? "pine" : biomeAt(x) === "hot" ? "palm" : "oak"
   };
 }
 
@@ -796,6 +817,8 @@ function createBerryBush(x, y) {
     id: nextBushId++,
     x,
     y,
+    biome: biomeAt(x),
+    type: biomeAt(x) === "cold" ? "frost" : biomeAt(x) === "hot" ? "desert" : "berry",
     berries: true,
     regrowAt: 0
   };
@@ -803,12 +826,12 @@ function createBerryBush(x, y) {
 
 function generateTrees() {
   for (let x = 5; x < W - 5; x++) {
-    if (Math.random() > 0.075) continue;
+    if (Math.random() > 0.13) continue;
 
     let surfaceY = -1;
 
     for (let y = 1; y < H; y++) {
-      if (world[y][x] === 1) {
+      if ([1, 23, 24].includes(world[y][x])) {
         surfaceY = y;
         break;
       }
@@ -831,12 +854,12 @@ function generateTrees() {
 
 function generateBerryBushes() {
   for (let x = 3; x < W - 3; x++) {
-    if (Math.random() > 0.055) continue;
+    if (Math.random() > 0.10) continue;
 
     let surfaceY = -1;
 
     for (let y = 1; y < H; y++) {
-      if (world[y][x] === 1) {
+      if ([1, 23, 24].includes(world[y][x])) {
         surfaceY = y;
         break;
       }
@@ -861,10 +884,64 @@ function generateBerryBushes() {
 generateTrees();
 generateBerryBushes();
 
+// ------------------------------------------------------
+// PASSIVE ANIMALS AND SIMPLE SERVER-AUTHORITATIVE AI
+// ------------------------------------------------------
+const animals = [];
+let nextAnimalId = 1;
+const ANIMAL_TYPES = ["cow", "sheep", "pig"];
+function findSurfaceY(x) {
+  for (let y = 1; y < H - 1; y++) {
+    if ([1, 23, 24].includes(world[y]?.[x])) return y;
+  }
+  return surfaceAt(x);
+}
+function spawnAnimals() {
+  for (let i = 0; i < 170; i++) {
+    const x = 8 + Math.floor(Math.random() * (W - 16));
+    const y = findSurfaceY(x);
+    if (world[y]?.[x] === 17 || trees.some(t => Math.abs(t.x - x) < 1)) continue;
+    animals.push({
+      id: nextAnimalId++,
+      type: ANIMAL_TYPES[Math.floor(Math.random() * ANIMAL_TYPES.length)],
+      x: x * TILE + 4,
+      y: y * TILE - 25,
+      vx: 0,
+      direction: Math.random() < 0.5 ? -1 : 1,
+      thinkAt: Date.now() + Math.random() * 3000,
+      hp: 30,
+      biome: biomeAt(x)
+    });
+  }
+}
+spawnAnimals();
+function animalGroundY(animal) {
+  const tx = clamp(Math.floor((animal.x + 12) / TILE), 1, W - 2);
+  return findSurfaceY(tx) * TILE - 25;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const a of animals) {
+    if (now >= a.thinkAt) {
+      a.direction = Math.random() < 0.42 ? 0 : Math.random() < 0.5 ? -1 : 1;
+      a.thinkAt = now + 1200 + Math.random() * 3200;
+    }
+    const speed = a.type === "pig" ? 30 : a.type === "sheep" ? 24 : 20;
+    const nextX = a.x + a.direction * speed * 0.5;
+    const tx = clamp(Math.floor((nextX + 12) / TILE), 1, W - 2);
+    const sy = findSurfaceY(tx);
+    const blocked = [2,3,5,17,19].includes(world[sy - 1]?.[tx]) || world[sy]?.[tx] === 17;
+    if (!blocked && a.direction !== 0) a.x = clamp(nextX, 1, W * TILE - 25);
+    a.y = animalGroundY(a);
+  }
+  io.emit("animalUpdate", animals);
+}, 500);
+
+
 function scheduleTreeRegrowth(x, y, height) {
   setTimeout(() => {
     if (
-      world[y]?.[x] !== 1 ||
+      ![1, 23, 24].includes(world[y]?.[x]) ||
       trees.some(t => Math.abs(t.x - x) < 4)
     ) {
       return;
@@ -1124,6 +1201,7 @@ io.on("connection", socket => {
       structures,
       trees,
       berryBushes,
+      animals,
       skyCrystals,
       W,
       H,
@@ -1446,7 +1524,9 @@ io.on("connection", socket => {
       14: "emerald",
       15: "obsidian",
       18: "crystal",
-      19: "dark_stone"
+      19: "dark_stone",
+      23: "snow",
+      24: "sand"
     })[tile] || "stone";
 
     let drop = null;
@@ -2064,6 +2144,35 @@ io.on("connection", socket => {
     socket.emit("attackResult", {
       hit
     });
+  });
+
+  // ----------------------------------------------------
+  // ANIMAL HARVESTING: server validates range, tool and drops.
+  // ----------------------------------------------------
+  socket.on("animal:attack", payload => {
+    const me = players[socket.id];
+    if (!me || !payload || !Number.isFinite(Number(payload.id))) return;
+    const now = Date.now();
+    if (now - (me.lastAnimalAttackAt || 0) < 420) return;
+    me.lastAnimalAttackAt = now;
+    const animal = animals.find(a => a.id === Number(payload.id));
+    if (!animal || Math.hypot(animal.x + 12 - (me.x + 12), animal.y + 12 - (me.y + 15)) > 100) return;
+    const slot = Number(payload.slot);
+    const held = me.hotbar?.[slot]?.item;
+    if (!Number.isInteger(slot) || !["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword"].includes(held)) return;
+    const damage = ({wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:14,diamond_sword:22,emerald_sword:26})[held];
+    animal.hp -= damage;
+    if (animal.hp <= 0) {
+      const products = animal.type === "pig" ? [["pork",2 + Math.floor(Math.random()*2)]] : animal.type === "sheep" ? [["wool",1 + Math.floor(Math.random()*2)],["mutton",1 + Math.floor(Math.random()*2)]] : [["leather",1 + Math.floor(Math.random()*2)],["horn",1],["beef",2 + Math.floor(Math.random()*2)]];
+      for (const [item, amount] of products) makeDrop(animal.x + 12, animal.y + 12, item, amount, socket.id);
+      animals.splice(animals.indexOf(animal), 1);
+      io.emit("animalRemove", animal.id);
+    } else {
+      animal.direction = Math.random() < 0.5 ? -1 : 1;
+      animal.thinkAt = now + 300;
+      io.emit("animalUpdate", animals);
+    }
+    socket.emit("animalHit", { id: animal.id, hp: Math.max(0, animal.hp) });
   });
 
   // ----------------------------------------------------
