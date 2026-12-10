@@ -388,29 +388,26 @@ function decorateUnderground() {
 decorateUnderground();
 
 // ======================================================
-// FIXED-HEIGHT WATER SOURCES (Y=31)
-// ======================================================
-
+// FINITE HORIZONTAL WATER SOURCES — generated only on Y=31.
+// Each generated pool can spread at most 12 tiles in either direction.
 const fluidFlow = new Map();
 function flowKey(x, y) { return `${x},${y}`; }
 
 function generateSurfacePools() {
-  // Every water source begins on exactly row 31, and only in an air cell.
-  // The fluid simulation then lets it fall vertically into open space.
   for (let biomeIndex = 0; biomeIndex < 3; biomeIndex++) {
     const left = biomeIndex * (W / 3) + 12;
     const right = (biomeIndex + 1) * (W / 3) - 12;
     let made = 0;
     for (let attempt = 0; attempt < 220 && made < 2; attempt++) {
       const center = left + Math.floor(Math.random() * (right - left));
-      const width = 1 + Math.floor(Math.random() * 2);
+      const halfWidth = 1 + Math.floor(Math.random() * 2);
       let valid = true;
-      for (let dx = -width; dx <= width; dx++) {
+      for (let dx = -halfWidth; dx <= halfWidth; dx++) {
         const xx = center + dx;
         if (xx <= left || xx >= right || world[31]?.[xx] !== 0) { valid = false; break; }
       }
       if (!valid) continue;
-      for (let dx = -width; dx <= width; dx++) {
+      for (let dx = -halfWidth; dx <= halfWidth; dx++) {
         const xx = center + dx;
         const cold = biomeAt(xx) === "cold";
         world[31][xx] = cold ? 25 : 17;
@@ -560,26 +557,26 @@ function makeDrop(x, y, item, amount, by) {
 }
 
 // ======================================================
-// FALLING WATER — sources start at Y=31 and only flow downward
-// ======================================================
-
+// HORIZONTAL WATER FLOW — never creates water above or below Y=31.
 function fluidTick() {
-  const batch = Array.from(fluidFlow.entries()).slice(0, 24);
+  const batch = Array.from(fluidFlow.entries()).slice(0, 48);
   for (const [key, cell] of batch) {
     fluidFlow.delete(key);
     const [x, y] = key.split(',').map(Number);
-    if (world[y]?.[x] !== 17) continue;
-    // Any water cell in the cold biome freezes in place, even if it is resting on ground.
-    if (biomeAt(x) === "cold") {
-      world[y][x] = 25;
-      io.emit('tileUpdate', { x, y, tile: 25, fluid: true, frozen: true });
-      continue;
+    if (y !== 31 || world[y]?.[x] !== 17) continue;
+    if (cell.distance >= 12) continue;
+    for (const dx of [-1, 1]) {
+      const nx = x + dx;
+      if (nx <= 0 || nx >= W - 1 || world[31]?.[nx] !== 0 || structures[`${nx},31`]) continue;
+      if (biomeAt(nx) === "cold") {
+        world[31][nx] = 25;
+        io.emit("tileUpdate", { x: nx, y: 31, tile: 25, fluid: true, frozen: true });
+      } else {
+        world[31][nx] = 17;
+        fluidFlow.set(flowKey(nx, 31), { type: 17, distance: cell.distance + 1 });
+        io.emit("tileUpdate", { x: nx, y: 31, tile: 17, fluid: true });
+      }
     }
-    const below = y + 1;
-    if (below >= H - 5 || world[below]?.[x] !== 0 || structures[`${x},${below}`]) continue;
-    world[below][x] = 17;
-    fluidFlow.set(flowKey(x, below), { type: 17, distance: 0 });
-    io.emit('tileUpdate', { x, y: below, tile: 17, fluid: true });
   }
 }
 setInterval(fluidTick, 180);
@@ -1705,7 +1702,7 @@ io.on("connection", socket => {
 
     if (
       !validTile(x, y) ||
-      world[y][x] !== 0 ||
+      ![0, 16, 17].includes(world[y][x]) ||
       ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25].includes(tile) ||
       structures[`${x},${y}`]
     ) {
