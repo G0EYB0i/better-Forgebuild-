@@ -20,6 +20,9 @@ const BERRY_REGROW_TIME = 45000;
 const OWNER_USERNAME = (
   process.env.OWNER_USERNAME || "G0EY"
 ).toLowerCase();
+// Set OWNER_PASSWORD in your hosting environment before creating the owner account.
+// This prevents another player from registering G0EY and receiving admin access.
+const OWNER_PASSWORD = process.env.OWNER_PASSWORD || "";
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const ACCOUNTS_FILE = path.join(DATA_DIR, "accounts.json");
@@ -43,6 +46,8 @@ try {
 
 const sessions = new Map();
 const lastSaveAt = new Map();
+const chatHistory = [];
+const MAX_CHAT_HISTORY = 100;
 
 function saveAccounts() {
   const tmp = ACCOUNTS_FILE + ".tmp";
@@ -100,6 +105,13 @@ app.post("/api/register", (req, res) => {
   if (accounts[key]) {
     return res.status(409).json({
       error: "That username is already taken."
+    });
+  }
+
+  // The owner name must never be claimable by an ordinary registration.
+  if (key === OWNER_USERNAME && (!OWNER_PASSWORD || password !== OWNER_PASSWORD)) {
+    return res.status(403).json({
+      error: "The owner account is reserved. Configure OWNER_PASSWORD on the server before registering it."
     });
   }
 
@@ -412,7 +424,7 @@ const ITEM_IDS = new Set([
   "wood_hoe", "wood_axe",
   "stone_pick", "copper_pick", "iron_pick",
   "diamond_pick", "emerald_pick",
-  "copper_sword",
+  "copper_sword", "iron_sword", "gold_sword", "diamond_sword", "emerald_sword",
   "grappling_hook", "glider",
   "wood_helmet", "wood_chest", "wood_legs",
   "wood_boots",
@@ -428,7 +440,7 @@ const ITEM_IDS = new Set([
   "workbench", "smelter", "wall", "platform",
   "healing_potion", "storm_bow",
   "wind_totem", "void_blink",
-  "crown"
+  "admin_crown"
 ]);
 
 function cleanStack(value) {
@@ -936,8 +948,29 @@ io.on("connection", socket => {
     }
 
     const account = accounts[key];
-    const saved = account.state || {};
+    const saved = account.state || (account.state = {});
     const admin = isAdminAccount(key);
+
+    // Only the authenticated owner account receives the immortal crown.
+    saved.inventorySlots = cleanSlots(saved.inventorySlots, 27);
+    saved.hotbar = cleanSlots(saved.hotbar, 8);
+    if (admin) {
+      const ownsCrown = [...saved.inventorySlots, ...saved.hotbar]
+        .some(stack => stack && stack.item === "admin_crown");
+      if (!ownsCrown && saved.gear?.crown !== "admin_crown") {
+        const empty = saved.inventorySlots.findIndex(slot => !slot);
+        if (empty >= 0) saved.inventorySlots[empty] = { item: "admin_crown", count: 1 };
+        else {
+          const hotbarEmpty = saved.hotbar.findIndex(slot => !slot);
+          if (hotbarEmpty >= 0) saved.hotbar[hotbarEmpty] = { item: "admin_crown", count: 1 };
+        }
+      }
+    } else {
+      saved.inventorySlots = saved.inventorySlots.map(stack => stack?.item === "admin_crown" ? null : stack);
+      saved.hotbar = saved.hotbar.map(stack => stack?.item === "admin_crown" ? null : stack);
+      if (saved.gear) saved.gear.crown = null;
+      saved.crownEquipped = false;
+    }
 
     const look = cleanLook(
       payload.look || saved.look || {}
@@ -985,7 +1018,7 @@ io.on("connection", socket => {
 
     const gearValue = slot => {
       const v = savedGear[slot];
-
+      if (slot === "crown") return admin && v === "admin_crown" ? "admin_crown" : null;
       return (
         typeof v === "string" &&
         allowedGear.has(v.split("_")[0]) &&
@@ -1010,16 +1043,26 @@ io.on("connection", socket => {
       inventorySlots: cleanSlots(saved.inventorySlots, 27),
       isAdmin: admin,
       flying: false,
-      crownEquipped: saved.crownEquipped === true,
+      crownEquipped: admin && (savedGear.crown === "admin_crown" || saved.crownEquipped === true),
       gear: {
         helmet: gearValue("helmet"),
         chest: gearValue("chest"),
         legs: gearValue("legs"),
-        boots: gearValue("boots")
+        boots: gearValue("boots"),
+        crown: gearValue("crown") || (admin && saved.crownEquipped === true ? "admin_crown" : null)
       }
     };
 
     players[socket.id] = player;
+    player.crownEquipped = admin && player.gear.crown === "admin_crown";
+    if (admin && !player.crownEquipped &&
+        ![...player.inventorySlots, ...player.hotbar].some(stack => stack?.item === "admin_crown")) {
+      addItemToInventory(player, "admin_crown", 1);
+      saved.inventorySlots = player.inventorySlots;
+    }
+    saved.gear = { ...(saved.gear || {}), ...player.gear };
+    saved.crownEquipped = player.crownEquipped;
+    if (admin) saveAccounts();
 
     socket.emit("init", {
       id: socket.id,
@@ -1037,6 +1080,8 @@ io.on("connection", socket => {
       crownEquipped: player.crownEquipped
     });
 
+    socket.emit("chat:history", chatHistory);
+    socket.emit("admin:state", { isAdmin: admin, flying: player.flying });
     socket.broadcast.emit("playerJoin", player);
   });
 
@@ -1044,183 +1089,131 @@ io.on("connection", socket => {
   // WORLD CHAT AND ADMIN COMMANDS
   // ----------------------------------------------------
 
-  socket.on("chat:send", raw => {
+  const handleChatInput = raw => {
     const me = players[socket.id];
+    if (!me) return;
 
-    if (!me || typeof raw !== "string") return;
+    const supplied = raw && typeof raw === "object"
+      ? (raw.text ?? raw.command ?? "")
+      : raw;
+    if (typeof supplied !== "string") return;
 
-    const message = raw.trim().slice(0, 240);
-
+    const message = supplied.trim().slice(0, 240);
     if (!message) return;
 
-    // Normal messages are visible to everyone.
-    if (!message.startsWith("/")) {
-      io.emit("chat:message", {
-        username: me.username,
-        message,
-        admin: me.isAdmin === true,
-        system: false,
-        time: Date.now()
-      });
+    const pushChat = entry => {
+      chatHistory.push(entry);
+      while (chatHistory.length > MAX_CHAT_HISTORY) chatHistory.shift();
+      io.emit("chat:message", entry);
+    };
 
-      return;
-    }
-
-    // Every command is checked on the server.
-    if (
-      !me.isAdmin ||
-      socket.accountKey !== OWNER_USERNAME
-    ) {
+    const tell = text => {
       socket.emit("chat:message", {
         username: "Server",
-        message: "You do not have permission to use commands.",
+        text: String(text).slice(0, 240),
+        isAdmin: false,
         system: true,
         time: Date.now()
       });
+    };
 
+    if (!message.startsWith("/")) {
+      pushChat({
+        username: me.username,
+        text: message,
+        isAdmin: me.isAdmin === true,
+        system: false,
+        time: Date.now()
+      });
+      return;
+    }
+
+    // Commands are authorized using the authenticated account key, never a client name.
+    if (!me.isAdmin || socket.accountKey !== OWNER_USERNAME || !isAdminAccount(socket.accountKey)) {
+      tell("You do not have permission to use commands.");
+      socket.emit("admin:result", { ok: false, message: "You do not have permission to use commands." });
       return;
     }
 
     const args = message.slice(1).trim().split(/\s+/);
     const command = (args.shift() || "").toLowerCase();
 
-    const tell = text => {
-      socket.emit("chat:message", {
-        username: "Server",
-        message: text,
-        system: true,
-        time: Date.now()
-      });
-    };
-
     if (command === "help") {
-      tell(
-        "Admin commands: /give <item> [amount], /craftall, /fly, /kick <username>, /ban <username>, /unban <username>"
-      );
+      tell("Admin commands: /give <item> [amount], /craft or /craftall, /fly, /kick <username>, /ban <username>, /unban <username>");
       return;
     }
 
-    // GIVE AN ITEM
     if (command === "give") {
       const item = String(args[0] || "").toLowerCase();
-      const amount = clamp(
-        Math.floor(Number(args[1]) || 1),
-        1,
-        64
-      );
-
+      const amount = clamp(Math.floor(Number(args[1]) || 1), 1, 64);
       if (!ITEM_IDS.has(item)) {
         tell("Unknown item: " + item);
+        socket.emit("admin:result", { ok: false, message: "Unknown item: " + item });
         return;
       }
-
       addItemToInventory(me, item, amount);
       savePlayerInventory(me, socket.accountKey);
-
-      socket.emit("admin:inventory", {
-        inventorySlots: me.inventorySlots,
-        hotbar: me.hotbar
-      });
-
+      socket.emit("admin:inventory", { inventorySlots: me.inventorySlots, hotbar: me.hotbar });
+      socket.emit("admin:result", { ok: true, message: "Granted " + amount + " " + item + "." });
       tell("Granted " + amount + " " + item + ".");
       return;
     }
 
-    // CRAFT EVERYTHING WITHOUT MATERIALS
-    if (command === "craftall") {
-      for (const item of ITEM_IDS) {
-        addItemToInventory(me, item, 1);
-      }
-
+    if (command === "craft" || command === "craftall") {
+      for (const item of ITEM_IDS) addItemToInventory(me, item, 1);
       savePlayerInventory(me, socket.accountKey);
-
-      socket.emit("admin:inventory", {
-        inventorySlots: me.inventorySlots,
-        hotbar: me.hotbar
-      });
-
-      tell("Granted one of every item. No materials required.");
+      socket.emit("admin:inventory", { inventorySlots: me.inventorySlots, hotbar: me.hotbar });
+      socket.emit("admin:result", { ok: true, message: "Granted every item without requiring materials." });
+      tell("Granted every item. No materials required.");
       return;
     }
 
-    // FLIGHT
     if (command === "fly") {
       me.flying = !me.flying;
-
-      socket.emit("admin:status", {
-        flying: me.flying
-      });
-
-      tell(
-        "Flight " +
-        (me.flying ? "enabled." : "disabled.")
-      );
-
+      socket.emit("admin:status", { flying: me.flying });
+      socket.emit("admin:state", { isAdmin: true, flying: me.flying });
+      socket.emit("admin:result", { ok: true, message: "Flight " + (me.flying ? "enabled." : "disabled.") });
+      tell("Flight " + (me.flying ? "enabled." : "disabled."));
       io.emit("playerMove", me);
       return;
     }
 
-    // KICK, BAN, AND UNBAN
-    if (
-      command === "kick" ||
-      command === "ban" ||
-      command === "unban"
-    ) {
+    if (command === "kick" || command === "ban" || command === "unban") {
       const targetName = String(args[0] || "").toLowerCase();
-
       if (!/^[a-z0-9_]{3,16}$/.test(targetName)) {
         tell("Usage: /" + command + " <username>");
         return;
       }
-
       if (targetName === OWNER_USERNAME) {
         tell("You cannot target the owner account.");
         return;
       }
-
       if (command === "unban") {
         const removed = bannedUsers.delete(targetName);
         saveBans();
-
-        tell(
-          removed
-            ? targetName + " was unbanned."
-            : targetName + " was not banned."
-        );
-
+        tell(removed ? targetName + " was unbanned." : targetName + " was not banned.");
         return;
       }
-
       if (command === "ban") {
         bannedUsers.add(targetName);
         saveBans();
       }
-
-      const targetSocket = [
-        ...io.sockets.sockets.values()
-      ].find(s => s.accountKey === targetName);
-
+      const targetSocket = [...io.sockets.sockets.values()].find(s => s.accountKey === targetName);
       if (targetSocket) {
-        targetSocket.emit(
-          "server:notice",
-          command === "ban"
-            ? "You have been banned from Forgebuild."
-            : "You were kicked by an administrator."
-        );
-
+        targetSocket.emit("server:notice", command === "ban"
+          ? "You have been banned from Forgebuild."
+          : "You were kicked by an administrator.");
         targetSocket.disconnect(true);
       }
-
-      tell(
-        targetName +
-        (command === "ban" ? " was banned." : " was kicked.")
-      );
-
+      tell(targetName + (command === "ban" ? " was banned." : " was kicked."));
       return;
     }
 
     tell("Unknown command. Use /help.");
-  });
+  };
+
+  socket.on("chat:send", handleChatInput);
+  socket.on("admin:command", handleChatInput);
 
   // ----------------------------------------------------
   // CROWN OF IMMORTALITY
@@ -1228,48 +1221,32 @@ io.on("connection", socket => {
 
   socket.on("crown:equip", enabled => {
     const me = players[socket.id];
-
     if (!me) return;
 
-    const hasCrown =
-      (me.hotbar || []).some(
-        v => v && v.item === "crown"
-      ) ||
-      (me.inventorySlots || []).some(
-        v => v && v.item === "crown"
-      );
-
-    if (enabled === true && !hasCrown) {
-      socket.emit("crown:result", {
-        ok: false,
-        reason: "You need the Crown in your inventory."
-      });
-
+    if (!me.isAdmin || socket.accountKey !== OWNER_USERNAME) {
+      socket.emit("crown:result", { ok: false, reason: "The Crown belongs to the owner account." });
       return;
     }
 
+    // The owner account is guaranteed an Admin Crown by the server on join.
     me.crownEquipped = enabled === true;
-
-    if (me.crownEquipped) {
-      me.hp = 100;
-    }
+    me.gear = me.gear || {};
+    me.gear.crown = me.crownEquipped ? "admin_crown" : null;
+    if (me.crownEquipped) me.hp = 100;
 
     const account = accounts[socket.accountKey];
-
     if (account) {
       account.state = {
         ...(account.state || {}),
+        inventorySlots: cleanSlots(me.inventorySlots, 27),
+        hotbar: cleanSlots(me.hotbar, 8),
+        gear: { ...(account.state?.gear || {}), ...(me.gear || {}), crown: me.gear.crown },
         crownEquipped: me.crownEquipped
       };
-
       saveAccounts();
     }
 
-    socket.emit("crown:result", {
-      ok: true,
-      equipped: me.crownEquipped
-    });
-
+    socket.emit("crown:result", { ok: true, equipped: me.crownEquipped });
     io.emit("playerMove", me);
   });
 
@@ -2040,29 +2017,38 @@ io.on("connection", socket => {
         "helmet",
         "chest",
         "legs",
-        "boots"
+        "boots",
+        "crown"
       ]
     ) {
       const v = rawGear[slot];
 
-      gear[slot] =
-        typeof v === "string" &&
-        /^(wood|iron|gold|diamond|emerald)_(helmet|chest|legs|boots)$/.test(v) &&
-        v.endsWith("_" + slot)
-          ? v
-          : null;
+      if (slot === "crown") {
+        gear.crown = isAdminAccount(key) && v === "admin_crown" ? "admin_crown" : null;
+      } else {
+        gear[slot] =
+          typeof v === "string" &&
+          /^(wood|iron|gold|diamond|emerald)_(helmet|chest|legs|boots)$/.test(v) &&
+          v.endsWith("_" + slot)
+            ? v
+            : null;
+      }
+    }
+
+    const safeInventory = cleanSlots(state.inventorySlots, 27);
+    const safeHotbar = cleanSlots(state.hotbar, 8);
+    if (!isAdminAccount(key)) {
+      for (const slots of [safeInventory, safeHotbar]) {
+        for (let i = 0; i < slots.length; i++) {
+          if (slots[i]?.item === "admin_crown") slots[i] = null;
+        }
+      }
+      gear.crown = null;
     }
 
     const safe = {
-      inventorySlots: cleanSlots(
-        state.inventorySlots,
-        27
-      ),
-
-      hotbar: cleanSlots(
-        state.hotbar,
-        8
-      ),
+      inventorySlots: safeInventory,
+      hotbar: safeHotbar,
 
       craftSlots: cleanSlots(
         state.craftSlots,
@@ -2080,10 +2066,7 @@ io.on("connection", socket => {
 
       gear,
 
-      crownEquipped:
-        me
-          ? me.crownEquipped === true
-          : state.crownEquipped === true,
+      crownEquipped: isAdminAccount(key) && gear.crown === "admin_crown",
 
       x: me
         ? me.x
@@ -2132,6 +2115,7 @@ io.on("connection", socket => {
 
     if (me) {
       me.gear = gear;
+      me.crownEquipped = isAdminAccount(key) && gear.crown === "admin_crown";
       me.hotbar = safe.hotbar;
       me.inventorySlots = safe.inventorySlots;
 
@@ -2167,6 +2151,7 @@ io.on("connection", socket => {
       accounts[key].state.look = me.look;
       accounts[key].state.crownEquipped =
         me.crownEquipped === true;
+      accounts[key].state.gear = { ...(accounts[key].state.gear || {}), ...(me.gear || {}) };
 
       accounts[key].state.inventorySlots =
         cleanSlots(me.inventorySlots, 27);
