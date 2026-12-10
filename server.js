@@ -458,7 +458,7 @@ const ITEM_IDS = new Set([
   "coal", "diamond", "emerald",
   "obsidian", "crystal", "star_shard",
   "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "ice", "sand",
-  "wood_sword", "wood_pick", "wood_shovel",
+  "wood_sword", "wood_pick", "wood_shovel", "mace", "thunder_hammer", "sky_gauntlet", "sky_potion", "shield",
   "wood_hoe", "wood_axe",
   "stone_pick", "copper_pick", "iron_pick",
   "diamond_pick", "emerald_pick",
@@ -1006,6 +1006,7 @@ io.on("connection", socket => {
     const gearValue = slot => {
       const v = savedGear[slot];
       if (slot === "crown") return admin && v === "admin_crown" ? "admin_crown" : null;
+      if (slot === "shield") return v === "shield" ? "shield" : null;
       return (
         typeof v === "string" &&
         allowedGear.has(v.split("_")[0]) &&
@@ -1036,6 +1037,7 @@ io.on("connection", socket => {
         chest: gearValue("chest"),
         legs: gearValue("legs"),
         boots: gearValue("boots"),
+        shield: gearValue("shield"),
         crown: gearValue("crown") || (admin && saved.crownEquipped === true ? "admin_crown" : null)
       }
     };
@@ -1853,8 +1855,7 @@ io.on("connection", socket => {
         "build_table",
         "workbench",
         "smelter",
-        "lantern",
-        "wind_totem"
+        "lantern"
       ].includes(p.kind)
     ) {
       return reply(
@@ -1913,138 +1914,89 @@ io.on("connection", socket => {
 
   socket.on("attack", p => {
     const me = players[socket.id];
-
-    if (
-      !me ||
-      !p ||
-      !Number.isFinite(Number(p.x)) ||
-      !Number.isFinite(Number(p.y))
-    ) {
-      return;
-    }
-
+    if (!me || !p) return;
     const now = Date.now();
-
-    if (now - (me.lastAttackAt || 0) < 420) {
-      return;
-    }
-
-    me.lastAttackAt = now;
-
+    if (now - (me.lastAttackAt || 0) < 420) return;
     const slot = Number(p.slot);
-
-    if (
-      !Number.isInteger(slot) ||
-      slot < 0 ||
-      slot >= 8
-    ) {
-      return;
-    }
-
-    const selectedStack = me.hotbar?.[slot];
-    const selectedItem = selectedStack?.item;
-
-    if (
-      !selectedStack ||
-      selectedStack.count < 1 ||
-      ![
-        "wood_sword",
-        "copper_sword"
-      ].includes(selectedItem)
-    ) {
-      return;
-    }
-
-    const tx = Number(p.x);
-    const ty = Number(p.y);
+    if (!Number.isInteger(slot) || slot < 0 || slot >= 8) return;
+    const selectedItem = me.hotbar?.[slot]?.item;
+    const swords = ["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword"];
+    const weapons = [...swords,"mace","thunder_hammer","sky_gauntlet"];
+    if (!weapons.includes(selectedItem)) return;
+    me.lastAttackAt = now;
     const facing = Number(p.facing) < 0 ? -1 : 1;
-
-    const originX = me.x + 12;
-    const originY = me.y + 15;
-
-    const inFront = x =>
-      (x - originX) * facing >= -8;
-
-    const damage =
-      selectedItem === "copper_sword"
-        ? 14
-        : 8;
-
-    let hit = false;
-
-    for (const target of Object.values(players)) {
-      if (
-        !target ||
-        target.id === socket.id
-      ) {
-        continue;
-      }
-
-      const cx = target.x + 12;
-      const cy = target.y + 15;
-
-      if (
-        !inFront(cx) ||
-        Math.hypot(
-          cx - originX,
-          cy - originY
-        ) > 82 ||
-        Math.hypot(
-          cx - tx,
-          cy - ty
-        ) > 48
-      ) {
-        continue;
-      }
-
-      // Crown makes the wearer immune to player attacks.
-      if (target.crownEquipped === true) {
-        socket.emit("attackResult", {
-          hit: true,
-          protected: true
-        });
-
-        hit = true;
-        break;
-      }
-
-      target.hp = Math.max(
-        0,
-        (
-          Number.isFinite(target.hp)
-            ? target.hp
-            : 100
-        ) - damage
-      );
-
-      io.emit("playerHealth", {
-        id: target.id,
-        hp: target.hp
-      });
-
-      if (target.hp <= 0) {
-        target.hp = 100;
-
-        target.x =
-          (8 + Math.floor(Math.random() * 10)) * TILE;
-
-        target.y = 350;
-
-        io.emit("playerHealth", {
-          id: target.id,
-          hp: 100
-        });
-
-        io.emit("playerMove", target);
-      }
-
-      hit = true;
-      break;
+    const ox = me.x + 12, oy = me.y + 15;
+    const damageMap = {wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:14,diamond_sword:22,emerald_sword:26,mace:12,thunder_hammer:22,sky_gauntlet:18};
+    let damage = damageMap[selectedItem] || 8;
+    if (selectedItem === "mace") {
+      const fallSpeed = Math.max(0, Number(me.vy) || 0);
+      damage = Math.min(65, damage + Math.floor(fallSpeed / 22));
     }
+    const radius = selectedItem === "thunder_hammer" ? 150 : 128;
+    let hit = false;
+    for (const target of Object.values(players)) {
+      if (!target || target.id === socket.id || Math.hypot(target.x + 12 - ox, target.y + 15 - oy) > radius) continue;
+      if (target.crownEquipped === true) { hit = true; continue; }
+      const shielded = target.gear?.shield === "shield";
+      target.hp = Math.max(0, (Number.isFinite(target.hp) ? target.hp : 100) - Math.ceil(damage * (shielded ? 0.72 : 1)));
+      if (selectedItem === "thunder_hammer") {
+        const dx = target.x - me.x; target.vx = (dx < 0 ? -1 : 1) * 330; target.vy = -180;
+      }
+      io.emit("playerHealth", {id:target.id,hp:target.hp});
+      if (target.hp <= 0) { target.hp=100; target.x=(8+Math.floor(Math.random()*10))*TILE; target.y=350; io.emit("playerHealth",{id:target.id,hp:100}); }
+      hit = true;
+    }
+    for (const animal of [...animals]) {
+      if (!animal || Math.hypot(animal.x + 12 - ox, animal.y + 12 - oy) > radius) continue;
+      let animalDamage = damage;
+      if (selectedItem === "mace") animalDamage = damage;
+      animal.hp -= animalDamage;
+      hit = true;
+      if (animal.hp <= 0) {
+        const products = animal.type === "pig" ? [["pork",2 + Math.floor(Math.random()*2)]] : animal.type === "sheep" ? [["wool",1 + Math.floor(Math.random()*2)],["mutton",1 + Math.floor(Math.random()*2)]] : [["leather",1 + Math.floor(Math.random()*2)],["horn",1],["beef",2 + Math.floor(Math.random()*2)]];
+        for (const [item, amount] of products) makeDrop(animal.x + 12, animal.y + 12, item, amount, socket.id);
+        animals.splice(animals.indexOf(animal),1); io.emit("animalRemove",animal.id);
+      }
+    }
+    if (selectedItem === "mace" && hit) {
+      me.vy = -390;
+      me.vx += facing * 115;
+      me.onGround = false;
+      socket.emit("combat:rebound", {vx:me.vx,vy:me.vy});
+    }
+    socket.emit("attackResult", {hit, weapon:selectedItem, damage, shockwave:selectedItem === "thunder_hammer"});
+  });
 
-    socket.emit("attackResult", {
-      hit
-    });
+  socket.on("combat:ability", payload => {
+    const me = players[socket.id];
+    if (!me || !payload) return;
+    const slot = Number(payload.slot);
+    if (!Number.isInteger(slot) || slot < 0 || slot >= 8) return;
+    const held = me.hotbar?.[slot]?.item;
+    if (held === "sky_potion") {
+      me.hotbar[slot].count--; if (me.hotbar[slot].count <= 0) me.hotbar[slot] = null;
+      me.invisibleUntil = Date.now() + 8000;
+      io.emit("playerMove", me); socket.emit("hotbar:sync", me.hotbar);
+      socket.emit("combat:abilityResult", {kind:"invisible",until:me.invisibleUntil,hotbar:me.hotbar});
+    } else if (held === "wind_totem") {
+      me.hotbar[slot].count--; if (me.hotbar[slot].count <= 0) me.hotbar[slot] = null;
+      me.vy = -760; me.vx += (me.facing || 1) * 90; me.onGround = false;
+      io.emit("playerMove", me); socket.emit("hotbar:sync", me.hotbar);
+      socket.emit("combat:abilityResult", {kind:"wind",hotbar:me.hotbar,vx:me.vx,vy:me.vy});
+    } else if (held === "sky_gauntlet") {
+      const facing = Number(payload.facing) < 0 ? -1 : 1;
+      me.vx = facing * 760; me.vy = Math.min(Number(me.vy)||0, -35); me.onGround = false;
+      const ox=me.x+12, oy=me.y+15;
+      for (const target of Object.values(players)) {
+        if (!target || target.id===socket.id) continue;
+        const dx=target.x+12-ox, dy=target.y+15-oy;
+        if (dx*facing>=-10 && dx*facing<=190 && Math.abs(dy)<55 && target.crownEquipped!==true) {
+          target.hp=Math.max(0,(Number(target.hp)||100)-18);
+          io.emit("playerHealth",{id:target.id,hp:target.hp});
+        }
+      }
+      socket.emit("combat:abilityResult",{kind:"lunge",vx:me.vx,vy:me.vy,hotbar:me.hotbar});
+    }
   });
 
   // ----------------------------------------------------
@@ -2060,8 +2012,8 @@ io.on("connection", socket => {
     if (!animal || Math.hypot(animal.x + 12 - (me.x + 12), animal.y + 12 - (me.y + 15)) > 100) return;
     const slot = Number(payload.slot);
     const held = me.hotbar?.[slot]?.item;
-    if (!Number.isInteger(slot) || !["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword"].includes(held)) return;
-    const damage = ({wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:14,diamond_sword:22,emerald_sword:26})[held];
+    if (!Number.isInteger(slot) || !["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword","mace","thunder_hammer","sky_gauntlet"].includes(held)) return;
+    const damage = ({wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:14,diamond_sword:22,emerald_sword:26,mace:12,thunder_hammer:22,sky_gauntlet:18})[held];
     animal.hp -= damage;
     if (animal.hp <= 0) {
       const products = animal.type === "pig" ? [["pork",2 + Math.floor(Math.random()*2)]] : animal.type === "sheep" ? [["wool",1 + Math.floor(Math.random()*2)],["mutton",1 + Math.floor(Math.random()*2)]] : [["leather",1 + Math.floor(Math.random()*2)],["horn",1],["beef",2 + Math.floor(Math.random()*2)]];
@@ -2118,6 +2070,7 @@ io.on("connection", socket => {
         "chest",
         "legs",
         "boots",
+        "shield",
         "crown"
       ]
     ) {
@@ -2125,6 +2078,8 @@ io.on("connection", socket => {
 
       if (slot === "crown") {
         gear.crown = isAdminAccount(key) && v === "admin_crown" ? "admin_crown" : null;
+      } else if (slot === "shield") {
+        gear.shield = v === "shield" ? "shield" : null;
       } else {
         gear[slot] =
           typeof v === "string" &&
