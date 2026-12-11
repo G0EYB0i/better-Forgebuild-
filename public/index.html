@@ -418,7 +418,12 @@ function pixelPattern(id){
  }else if(v==="snow"||v==="ice"){
    rect(2,4,12,8,v==="ice"?c[1]:c[2]);rect(4,2,8,3,c[3]);rect(3,12,10,2,c[0]);rect(7,5,2,5,c[3]);
  }else if(v==="ruby_chest"){
-   rect(3,3,10,10,"#a51e45");rect(1,4,3,5,"#57152a");rect(12,4,3,5,"#57152a");rect(6,4,4,6,"#ff91aa");rect(7,6,2,3,"#fff0f4");
+   // Deep-red chestplate with branching, bright ruby veins and a glowing core.
+   rect(3,3,10,10,"#8f102e");rect(1,4,3,5,"#4d091b");rect(12,4,3,5,"#4d091b");
+   rect(4,4,8,8,"#c51d45");rect(5,3,6,2,"#ef315d");rect(6,5,4,6,"#f04b70");
+   rect(7,6,2,3,"#ffd0dc");rect(5,5,2,2,"#ff819d");rect(9,8,3,2,"#ff819d");
+   rect(4,8,3,2,"#ff6d91");rect(6,10,2,2,"#ff9eb4");rect(10,4,2,2,"#ff9eb4");
+   rect(2,9,2,3,"#8f102e");rect(12,9,2,3,"#8f102e");rect(4,13,8,1,"#4d091b");
  }else if(/_(helmet|chest|legs|boots)$/.test(v)){
    if(v.endsWith("helmet")){rect(3,4,10,7,c[1]);rect(5,2,6,3,c[2]);rect(2,8,12,3,c[0]);rect(5,6,2,2,c[3]);}
    else if(v.endsWith("chest")){rect(3,3,10,10,c[1]);rect(1,4,3,5,c[0]);rect(12,4,3,5,c[0]);rect(6,4,4,6,c[2]);}
@@ -2073,7 +2078,15 @@ else{ctx.fillRect(px+5,py+10,2,2);ctx.fillRect(px+10,py+10,2,2);}
 ctx.fillStyle=shirt;ctx.fillRect(px+2,py+16,20,9);ctx.fillRect(px,py+17,4,9);ctx.fillRect(px+20,py+17,4,9);
 const pg=p.gear||{};
 const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43cbd6",emerald:"#35a96c",ruby:"#d52c58"})[String(id||"").split("_")[0]]||"#986333";
-if(pg.chest){ctx.fillStyle=armorColor(pg.chest);ctx.fillRect(px+2,py+15,20,11);}
+if(pg.chest){
+ ctx.fillStyle=armorColor(pg.chest);ctx.fillRect(px+2,py+15,20,11);
+ if(pg.chest==="ruby_chest"){
+   // Small branching ruby veins make the equipped chestplate visibly distinct.
+   ctx.fillStyle="#ff7898";ctx.fillRect(px+7,py+17,2,3);ctx.fillRect(px+9,py+19,4,2);ctx.fillRect(px+13,py+18,2,3);
+   ctx.fillRect(px+5,py+21,3,2);ctx.fillRect(px+8,py+22,2,2);
+   ctx.fillStyle="#ffd5df";ctx.fillRect(px+10,py+17,2,2);
+ }
+}
 if(pg.shield){ctx.fillStyle="#9cc8e8";ctx.fillRect(px+(dir>0?22:-5),py+15,7,12);ctx.fillStyle="#e8f5ff";ctx.fillRect(px+(dir>0?24:-4),py+18,3,6);}
 if(pg.helmet){ctx.fillStyle=armorColor(pg.helmet);ctx.fillRect(px+2,py-2,20,8);ctx.fillRect(px+1,py+3,22,3);}
 if(pg.crown==="admin_crown"){ctx.fillStyle="#f4c542";ctx.fillRect(px+3,py-8,18,5);ctx.fillRect(px+3,py-12,4,6);ctx.fillRect(px+10,py-15,4,9);ctx.fillRect(px+17,py-12,4,6);ctx.fillStyle="#fff1a6";ctx.fillRect(px+6,py-7,3,2);}
