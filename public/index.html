@@ -237,6 +237,7 @@ const MAX_STACK=64;
 
 let world=[],players={},drops=[],structures={},trees=[],berryBushes=[],animals=[],animalTargets={},skyCrystals=[];
 let miniMapCanvas=null, miniMapDirty=true;
+let lightingCanvas=null, lightingCtx=null;
 let me=null,myId=null;
 let camera={x:0,y:0};
 let keys={};
@@ -289,11 +290,12 @@ gold_helmet:["🪖","Gold helmet"],gold_chest:["🦺","Gold chestplate"],gold_le
 diamond_helmet:["🪖","Diamond helmet"],diamond_chest:["🦺","Diamond chestplate"],diamond_legs:["🩳","Diamond leggings"],diamond_boots:["🥾","Diamond boots"],
 emerald_helmet:["🪖","Emerald helmet"],emerald_chest:["🦺","Emerald chestplate"],emerald_legs:["🩳","Emerald leggings"],emerald_boots:["🥾","Emerald boots"],
 campfire:["🔥","Campfire"],build_table:["🛠️","Build Table"],workbench:["🛠️","Workbench"],smelter:["🔥","Smelter"],
-wall:["","Wall"],platform:["","Platform"],dark_stone:["","Dark stone"],wind_totem:["","Sky Totem"],admin_crown:["","Admin Crown"],snow:["","Snow"],ice:["","Ice"],sand:["","Sand"]
+wall:["","Wall"],platform:["","Platform"],dark_stone:["","Dark stone"],wind_totem:["","Sky Totem"],admin_crown:["","Admin Crown"],snow:["","Snow"],ice:["","Ice"],sand:["","Sand"],torch:["🔦","Torch"]
 };
 
 const recipes=[
 ["plank","Planks",{wood:1},4,"basic"],
+["torch","Torches",{coal:1,sticks:1},4,"basic"],
 ["rope","Rope",{fiber:3},2,"basic"],
 ["wood_sword","Wooden sword",{plank:2,sticks:1},1,"basic"],
 ["mace","Vesperite Mace",{vesperite_ore:1,crystal:4,sticks:2},1,"table"],
@@ -357,7 +359,7 @@ const recipes=[
 
 const tileColors={
 1:"#58a65c",2:"#936744",3:"#8794a5",4:"#d17a42",5:"#343b4d",6:"#b48a57",7:"#6b8fb5",8:"#80512f",9:"#b98550",
-10:"#292d35",11:"#a7aeb5",12:"#d9ad35",13:"#4bd8e8",14:"#38b86a",15:"#29213f",16:"#f06a24",17:"#4badd8",18:"#9a70ff",19:"#25252b",20:"#c77b43",21:"#aeb8c2",22:"#e7bd43",23:"#d9efff",24:"#d7b16f",25:"#a9e5f5",28:"#ad79e8",32:"#7ce8f5",33:"#7a315f"
+10:"#292d35",11:"#a7aeb5",12:"#d9ad35",13:"#4bd8e8",14:"#38b86a",15:"#29213f",16:"#f06a24",17:"#4badd8",18:"#9a70ff",19:"#25252b",20:"#c77b43",21:"#aeb8c2",22:"#e7bd43",23:"#d9efff",24:"#d7b16f",25:"#a9e5f5",28:"#ad79e8",32:"#7ce8f5",33:"#7a315f",34:"#b8793f"
 };
 
 function resize(){
@@ -365,6 +367,10 @@ const dpr=window.devicePixelRatio||1;
 canvas.width=innerWidth*dpr;
 canvas.height=innerHeight*dpr;
 ctx.setTransform(dpr,0,0,dpr,0,0);
+if(!lightingCanvas)lightingCanvas=document.createElement("canvas");
+lightingCanvas.width=canvas.width;lightingCanvas.height=canvas.height;
+lightingCtx=lightingCanvas.getContext("2d");
+lightingCtx.setTransform(dpr,0,0,dpr,0,0);
 }
 addEventListener("resize",resize);
 resize();
@@ -390,6 +396,7 @@ function itemPalette(id){
  if(v==="wind_totem")return ["#145c70","#18c8b5","#8bfff0","#fff18a"];
  if(v==="shield")return ["#55300e","#e28b20","#ffe36b","#fff9d6"];
  if(v==="crystal")return ["#4b2b9a","#32c9e7","#e6fbff","#ff9de5"];
+ if(v==="torch")return ["#55351f","#a86b32","#f5a623","#fff0a8"];
  if(v==="bucket"||v==="water_bucket")return ["#34495e","#8ea9c1","#dbeaf4","#63c9f0"];
  if(/diamond/.test(v))return ["#173c55","#4bd8e8","#bafaff","#e9ffff"];
  if(v==="wool")return ["#75889a","#c5d6df","#f3f7f8","#ffffff"];
@@ -407,7 +414,9 @@ function itemPalette(id){
 function pixelPattern(id){
  const v=String(id||""),c=itemPalette(v);let r="";
  const rect=(x,y,w,h,color)=>{r+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}"/>`;};
- if(v==="grappling_hook"){
+ if(v==="torch"){
+   rect(7,5,3,10,c[0]);rect(6,3,5,4,c[1]);rect(7,1,3,3,c[2]);rect(8,0,2,2,c[3]);rect(5,13,7,2,c[0]);
+ }else if(v==="grappling_hook"){
    rect(2,2,9,2,c[2]);rect(9,3,2,4,c[2]);rect(7,6,4,2,c[1]);rect(4,8,3,2,c[1]);rect(2,10,3,3,c[0]);rect(10,7,3,2,c[0]);
  }else if(v==="glider"){
    rect(1,3,14,2,c[2]);rect(3,5,10,2,c[1]);rect(6,7,4,5,c[0]);rect(2,5,2,4,c[3]);rect(12,5,2,4,c[3]);rect(7,12,2,3,c[0]);
@@ -643,7 +652,7 @@ const craftGroups=[
   {title:"Weapons",ids:["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword","mace","thunder_hammer","sky_gauntlet"]},
   {title:"Combat Equipment",ids:["shield","sky_potion","wind_totem"]},
   {title:"Armor Sets",ids:["wood_helmet","wood_chest","wood_legs","wood_boots","iron_helmet","iron_chest","iron_legs","iron_boots","gold_helmet","gold_chest","gold_legs","gold_boots","diamond_helmet","diamond_chest","diamond_legs","diamond_boots","emerald_helmet","emerald_chest","emerald_legs","emerald_boots"]},
-  {title:"Building & Utility",ids:["smelter","campfire","glider"]},
+  {title:"Building & Utility",ids:["torch","smelter","campfire","glider"]},
   {title:"Smelting",ids:["copper_ingot","iron_ingot","gold_ingot"]}
 ];
 const recipeRows=recipes.map(([id,name,cost,n,level])=>{
@@ -1488,7 +1497,7 @@ function solidAt(tx,ty){
 if(me?.noclip)return false;
 if(tx<0||tx>=W||ty<0)return false;
 if(ty>=H)return true;
-if(world[ty]?.[tx] && world[ty][tx]!==16 && world[ty][tx]!==17)return true;
+if(world[ty]?.[tx] && world[ty][tx]!==16 && world[ty][tx]!==17 && world[ty][tx]!==34)return true;
 return Object.values(structures).some(s=>s&&["build_table","smelter"].includes(s.kind)&&s.x===tx&&s.y===ty);
 }
 
@@ -1726,7 +1735,7 @@ return;
 
 const map={dirt:2,stone:3,grass:1,wall:6,platform:7,wood:8,plank:9,obsidian:15,dark_stone:19,
   copper_ore:4,coal:10,iron_ore:11,gold_ore:12,diamond:13,emerald:14,
-  amethyst:28,crystal:32,
+  amethyst:28,crystal:32,torch:34,
   copper_ingot:20,iron_ingot:21,gold_ingot:22,snow:23,sand:24,ice:25,jungle_grass:26,dead_grass:27};
 const tile=map[item];
 if(tile&&stack?.count>0){
@@ -1987,6 +1996,7 @@ if(t===22){ctx.fillStyle="#ffe47b";ctx.fillRect(px+5,py+7,22,18);ctx.fillStyle="
 if(t===17){ctx.fillStyle="#8be0f5";ctx.fillRect(px+1,py+4,30,9);ctx.fillStyle="#d1f7ff";ctx.fillRect(px+4,py+6,9,2);}
 if(t===18){ctx.fillStyle="#d8c0ff";ctx.fillRect(px+10,py+4,12,24);ctx.fillStyle="#ffffff";ctx.fillRect(px+13,py+8,4,8);}
 if(t===19){ctx.fillStyle="#101014";ctx.fillRect(px+5,py+7,8,7);ctx.fillRect(px+18,py+17,9,8);ctx.fillStyle="#594633";ctx.fillRect(px+3,py+24,5,3);ctx.fillRect(px+23,py+4,4,3);}
+if(t===34){ctx.fillStyle="#69401f";ctx.fillRect(px+14,py+12,5,17);ctx.fillStyle="#f39a22";ctx.fillRect(px+12,py+5,9,10);ctx.fillStyle="#ffe89a";ctx.fillRect(px+14,py+2,5,8);ctx.fillStyle="#fff6cf";ctx.fillRect(px+15,py+3,2,4);}
 if(t===23){ctx.fillStyle="#f4fbff";ctx.fillRect(px+4,py+5,9,4);ctx.fillRect(px+18,py+19,10,5);}
 if(t===24){ctx.fillStyle="#f0d08e";ctx.fillRect(px+4,py+7,8,4);ctx.fillRect(px+19,py+20,9,4);}
 if(t===26){ctx.fillStyle="#2b8b3c";ctx.fillRect(px,py,32,8);ctx.fillStyle="#55b84b";ctx.fillRect(px+2,py+1,9,5);ctx.fillRect(px+15,py,8,6);ctx.fillRect(px+25,py+2,6,5);}
@@ -2121,6 +2131,30 @@ ctx.moveTo(me.x-camera.x-18,me.y-camera.y+4);
 ctx.lineTo(me.x-camera.x+12,me.y-camera.y-24);
 ctx.lineTo(me.x-camera.x+42,me.y-camera.y+4);
 ctx.fill();
+}
+
+// DEPTH LIGHTING: darkness increases smoothly with world depth.
+// Torches and the player carve local light into a separate overlay.
+if(lightingCtx){
+  const lx=lightingCtx;
+  lx.clearRect(0,0,w,h);
+  for(let py=0;py<h;py+=6){
+    const worldY=(py+3+camera.y)/TILE;
+    const darkness=Math.max(0,Math.min(0.94,(worldY-34)/(140-34)*0.94));
+    if(darkness>0){lx.fillStyle=`rgba(0,0,0,${darkness})`;lx.fillRect(0,py,w,7);}
+  }
+  lx.globalCompositeOperation="destination-out";
+  const cutLight=(cx,cy,radius)=>{
+    const g=lx.createRadialGradient(cx,cy,4,cx,cy,radius);
+    g.addColorStop(0,"rgba(0,0,0,0.98)");g.addColorStop(0.48,"rgba(0,0,0,0.82)");g.addColorStop(1,"rgba(0,0,0,0)");
+    lx.fillStyle=g;lx.beginPath();lx.arc(cx,cy,radius,0,Math.PI*2);lx.fill();
+  };
+  cutLight(me.x-camera.x+12,me.y-camera.y+15,105);
+  for(let y=sy;y<ey;y++)for(let x=sx;x<ex;x++){
+    if(world[y]?.[x]===34)cutLight(x*TILE-camera.x+16,y*TILE-camera.y+14,205);
+  }
+  lx.globalCompositeOperation="source-over";
+  ctx.drawImage(lightingCanvas,0,0,w,h);
 }
 
 if(showMap){
