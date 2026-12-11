@@ -12,7 +12,7 @@ const io = new Server(server, { pingInterval: 25000, pingTimeout: 20000 });
 app.use(express.json({ limit: "100kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
-const W = 1000, H = 180, TILE = 32; // five 200-tile biomes
+const W = 1000, H = 240, TILE = 32; // five surface biomes plus Noxumbria
 const TREE_REGROW_TIME = 60000;
 const BERRY_REGROW_TIME = 45000;
 
@@ -233,8 +233,21 @@ function generateWorld() {
     Array.from({ length: W }, (_, x) => {
       const surface = surfaceAt(x);
       const biome = biomeAt(x);
+      if (y >= 180 && y < 184) return 0;
+      if (y === 184) {
+        const pool = Math.sin(x * 0.071) + Math.sin(x * 0.019) > 1.65;
+        if (pool) return 38;
+        if (Math.random() < 0.055) return 39;
+        return 36;
+      }
+      if (y > 184) {
+        if (Math.random() < 0.035) return 38;
+        if (Math.random() < 0.075) return 39;
+        return 37;
+      }
       if (y < surface) return 0;
       if (y === surface) return biome === "cold" ? 23 : biome === "warm" ? 24 : biome === "jungle" ? 26 : biome === "savanna" ? 27 : 1;
+      if (y >= 176) return 35;
       if (y >= 175) return 5;
       const depth = y - surface;
       if (biome === "cold" && depth <= 2 && Math.random() < 0.62) return 2;
@@ -257,6 +270,22 @@ function generateWorld() {
   );
 }
 const world = generateWorld();
+
+// Noxumbria contains sealed purple-rock caverns with occasional red poison pools.
+for (let cx = 34; cx < W - 20; cx += 58 + Math.floor(Math.random() * 42)) {
+  const cy = 197 + Math.floor(Math.random() * 34);
+  const rx = 9 + Math.floor(Math.random() * 9);
+  const ry = 4 + Math.floor(Math.random() * 5);
+  for (let y = cy - ry; y <= cy + ry; y++) {
+    for (let x = cx - rx; x <= cx + rx; x++) {
+      if (y < 190 || y >= H - 2 || Math.hypot((x - cx) / rx, (y - cy) / ry) > 1) continue;
+      if ([37, 39].includes(world[y]?.[x])) world[y][x] = 0;
+    }
+  }
+  for (let x = cx - Math.floor(rx * 0.55); x <= cx + Math.floor(rx * 0.55); x++) {
+    if (world[cy + ry]?.[x] === 37 && Math.random() < 0.7) world[cy + ry][x] = 38;
+  }
+}
 
 // ======================================================
 // NATURAL CAVE SYSTEMS
@@ -568,7 +597,7 @@ const ITEM_IDS = new Set([
   "iron_ore", "iron_ingot",
   "gold_ore", "gold_ingot",
   "coal", "diamond", "emerald",
-  "obsidian", "crystal", "star_shard", "amethyst", "vesperite_ore", "ruby_chest",
+  "obsidian", "crystal", "star_shard", "amethyst", "vesperite_ore", "vesperite_ingot", "ultra_chromium", "mollia", "chroma_ingot", "fire_res_wood", "nox_ground", "nox_stone", "nox_poison_water", "nox_spore", "ruby_chest",
   "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "ice", "sand", "torch",
   "wood_sword", "wood_pick", "wood_shovel", "mace", "thunder_hammer", "sky_gauntlet", "sky_potion", "shield",
   "wood_hoe", "wood_axe",
@@ -580,6 +609,10 @@ const ITEM_IDS = new Set([
   "grappling_hook", "glider", "bucket", "water_bucket",
   "wood_helmet", "wood_chest", "wood_legs",
   "wood_boots",
+  "vesperite_pick", "vesperite_shovel", "vesperite_axe", "vesperite_hoe", "vesperite_sword",
+  "vesperite_helmet", "vesperite_chest", "vesperite_legs", "vesperite_boots",
+  "chroma_pick", "chroma_shovel", "chroma_axe", "chroma_hoe", "chroma_sword",
+  "chroma_helmet", "chroma_chest", "chroma_legs", "chroma_boots",
   "iron_helmet", "iron_chest", "iron_legs",
   "iron_boots",
   "gold_helmet", "gold_chest", "gold_legs",
@@ -843,6 +876,16 @@ function generateBerryBushes() {
 }
 
 generateTrees();
+
+// Noxumbria trees grow on its blue ground and yield heat-resistant wood.
+for (let x = 5; x < W - 5; x += 12 + Math.floor(Math.random() * 15)) {
+  if (Math.random() > 0.72) continue;
+  if (world[184]?.[x] !== 36) continue;
+  const tree = createTree(x, 184, 3);
+  tree.type = Math.random() < 0.5 ? "nox_red" : "nox_blue";
+  tree.woodItem = "fire_res_wood";
+  trees.push(tree);
+}
 generateBerryBushes();
 
 // ------------------------------------------------------
@@ -908,16 +951,18 @@ setInterval(() => {
   io.emit("animalUpdate", animals);
 }, 100);
 
-function scheduleTreeRegrowth(x, y, height) {
+function scheduleTreeRegrowth(x, y, height, treeType = null, woodItem = null) {
   setTimeout(() => {
     if (
-      ![1, 23, 24, 26, 27].includes(world[y]?.[x]) ||
+      ![1, 23, 24, 26, 27, 36].includes(world[y]?.[x]) ||
       trees.some(t => Math.abs(t.x - x) < 4)
     ) {
       return;
     }
 
     const tree = createTree(x, y, height);
+    if (treeType) tree.type = treeType;
+    if (woodItem) tree.woodItem = woodItem;
 
     trees.push(tree);
     io.emit("treeGrow", tree);
@@ -1116,7 +1161,7 @@ io.on("connection", socket => {
       "iron",
       "gold",
       "diamond",
-      "emerald"
+      "emerald", "vesperite", "chroma"
     ]);
 
     const gearValue = slot => {
@@ -1152,6 +1197,7 @@ io.on("connection", socket => {
       rubyChestGranted: saved.rubyChestGranted === true,
       flying: false,
       noclip: false,
+      noxumbriaDiscovered: saved.noxumbriaDiscovered === true,
       crownEquipped: admin && (savedGear.crown === "admin_crown" || saved.crownEquipped === true),
       gear: {
         helmet: gearValue("helmet"),
@@ -1183,6 +1229,7 @@ io.on("connection", socket => {
     saved.hotbar = player.hotbar;
     saved.gear = { ...(saved.gear || {}), ...player.gear };
     saved.crownEquipped = player.crownEquipped;
+    saved.noxumbriaDiscovered = player.noxumbriaDiscovered === true;
     if (admin || key === "ant_king") saveAccounts();
 
     socket.emit("init", {
@@ -1484,6 +1531,15 @@ io.on("connection", socket => {
     me.vy = stunned ? 0 : (Number.isFinite(vy) ? clamp(vy, -900, 900) : 0);
 
     me.facing = p.facing < 0 ? -1 : 1;
+    if (p.gear && typeof p.gear === "object") {
+      const validTiers = "wood|iron|gold|diamond|emerald|vesperite|chroma";
+      for (const slot of ["helmet", "chest", "legs", "boots"]) {
+        const item = p.gear[slot];
+        me.gear[slot] = typeof item === "string" && new RegExp(`^(?:${validTiers})_${slot}$`).test(item) ? item : null;
+      }
+      me.gear.shield = p.gear.shield === "shield" ? "shield" : null;
+      if (me.isAdmin) me.gear.crown = p.gear.crown === "admin_crown" ? "admin_crown" : null;
+    }
 
     if (p.look && typeof p.look === "object") {
       me.look = cleanLook(p.look);
@@ -1531,7 +1587,9 @@ io.on("connection", socket => {
       copper_pick: 3,
       iron_pick: 4,
       diamond_pick: 5,
-      emerald_pick: 6
+      emerald_pick: 6,
+      vesperite_pick: 7,
+      chroma_pick: 8
     };
 
     const tier = tiers[tool] || 0;
@@ -1549,11 +1607,13 @@ io.on("connection", socket => {
       19: 4,
       28: 6,
       32: 6,
-      33: 6
+      33: 6,
+      35: 7
     })[tile] || 0;
 
     if (tile === 19 && tier < 4) return;
     if ((tile === 18 || tile === 33) && tier < 6) return;
+    if (tile === 35 && tool !== "vesperite_pick" && tool !== "chroma_pick") return;
 
     const correctTier =
       !required || tier >= required;
@@ -1590,7 +1650,12 @@ io.on("connection", socket => {
       23: "snow",
       24: "sand",
       25: "ice",
-      34: "torch"
+      34: "torch",
+      35: "ultra_chromium",
+      36: "nox_ground",
+      37: "nox_stone",
+      38: "nox_poison_water",
+      39: "nox_spore"
     })[tile] || "stone";
 
     let drop = null;
@@ -1721,7 +1786,7 @@ io.on("connection", socket => {
     makeDrop(
       centerX,
       tree.y * TILE - 10,
-      "wood",
+      tree.woodItem || "wood",
       woodAmount,
       socket.id
     );
@@ -1739,7 +1804,9 @@ io.on("connection", socket => {
     scheduleTreeRegrowth(
       tree.x,
       tree.y,
-      tree.height
+      tree.height,
+      tree.type,
+      tree.woodItem || null
     );
   });
 
@@ -1927,7 +1994,7 @@ io.on("connection", socket => {
     if (
       !validTile(x, y) ||
       ![0, 16, 17].includes(world[y][x]) ||
-      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 32, 34].includes(tile) ||
+      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 32, 34, 36, 37, 38, 39].includes(tile) ||
       structures[`${x},${y}`]
     ) {
       return reply(
@@ -2059,6 +2126,7 @@ io.on("connection", socket => {
         "build_table",
         "workbench",
         "smelter",
+        "mollia",
         "lantern"
       ].includes(p.kind)
     ) {
@@ -2119,7 +2187,7 @@ io.on("connection", socket => {
   // Each equipped armor piece contributes damage resistance. Higher tiers
   // protect more, and the total armor contribution is capped at 60%.
   function playerDamageReduction(target) {
-    const tierReduction = { wood: 0.05, iron: 0.09, gold: 0.11, diamond: 0.14, emerald: 0.16, ruby: 0.20 };
+    const tierReduction = { wood: 0.05, iron: 0.09, gold: 0.11, diamond: 0.14, emerald: 0.16, vesperite: 0.22, chroma: 0.30, ruby: 0.20 };
     let armorReduction = 0;
     for (const slot of ["helmet", "chest", "legs", "boots"]) {
       const item = target.gear?.[slot];
@@ -2204,6 +2272,36 @@ io.on("connection", socket => {
     return dealt;
   }
 
+  // Noxumbria entry is permanently recorded per account. Its atmosphere is
+  // lethal without a complete Chrōma set; red poison water damages everyone.
+  socket.on("noxumbria:hazard", () => {
+    const me = players[socket.id];
+    if (!me || me.y < 180 * TILE) return;
+    if (!me.noxumbriaDiscovered) {
+      me.noxumbriaDiscovered = true;
+      const account = accounts[socket.accountKey];
+      if (account) {
+        account.state = { ...(account.state || {}), noxumbriaDiscovered: true };
+        saveAccounts();
+      }
+      socket.emit("noxumbria:discovered", { discovered: true });
+    }
+    const fullChroma = ["helmet", "chest", "legs", "boots"].every(slot => me.gear?.[slot] === `chroma_${slot}`);
+    if (!fullChroma) {
+      if (Date.now() - (me.lastNoxBurnAt || 0) >= 900) {
+        me.lastNoxBurnAt = Date.now();
+        damagePlayer(me, 1000);
+      }
+      return;
+    }
+    const tx = Math.floor((me.x + 12) / TILE);
+    const ty = Math.floor((me.y + 15) / TILE);
+    if ([38].includes(world[ty]?.[tx]) && Date.now() - (me.lastNoxPoisonAt || 0) >= 900) {
+      me.lastNoxPoisonAt = Date.now();
+      damagePlayer(me, 8);
+    }
+  });
+
   socket.on("attack", p => {
     const me = players[socket.id];
     if (!me || !p) return;
@@ -2214,13 +2312,13 @@ io.on("connection", socket => {
     const slot = Number(p.slot);
     if (!Number.isInteger(slot) || slot < 0 || slot >= 8) return;
     const selectedItem = me.hotbar?.[slot]?.item;
-    const swords = ["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword"];
+    const swords = ["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword","vesperite_sword","chroma_sword"];
     const weapons = [...swords,"mace","thunder_hammer","sky_gauntlet"];
     if (!weapons.includes(selectedItem)) return;
     me.lastAttackAt = now;
     const facing = Number(p.facing) < 0 ? -1 : 1;
     const ox = me.x + 12, oy = me.y + 15;
-    const damageMap = {wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:19,diamond_sword:22,emerald_sword:26,mace:12,thunder_hammer:22,sky_gauntlet:18};
+    const damageMap = {wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:19,diamond_sword:22,emerald_sword:26,vesperite_sword:34,chroma_sword:45,mace:12,thunder_hammer:22,sky_gauntlet:18};
     let damage = damageMap[selectedItem] || 8;
     if (selectedItem === "mace") {
       const fallSpeed = Math.max(0, Number(me.vy) || 0);
@@ -2396,7 +2494,7 @@ io.on("connection", socket => {
           (slot === "chest" && key === "ant_king" && v === "ruby_chest")
             ? "ruby_chest"
             : (typeof v === "string" &&
-              /^(wood|iron|gold|diamond|emerald)_(helmet|chest|legs|boots)$/.test(v) &&
+              /^(wood|iron|gold|diamond|emerald|vesperite|chroma)_(helmet|chest|legs|boots)$/.test(v) &&
               v.endsWith("_" + slot) ? v : null);
       }
     }
@@ -2411,6 +2509,8 @@ io.on("connection", socket => {
       }
       gear.crown = null;
     }
+
+    if (me) me.gear = { ...(me.gear || {}), ...gear };
 
     const safe = {
       inventorySlots: safeInventory,
@@ -2433,6 +2533,7 @@ io.on("connection", socket => {
       gear,
 
       crownEquipped: isAdminAccount(key) && gear.crown === "admin_crown",
+      noxumbriaDiscovered: me?.noxumbriaDiscovered === true || accounts[key].state?.noxumbriaDiscovered === true,
 
       x: me
         ? me.x
