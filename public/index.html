@@ -275,7 +275,7 @@ const items={
 grass:["","Grass"],dirt:["","Dirt"],stone:["","Stone"],wood:["","Wood"],
 plank:["🪵","Planks"],sticks:["🪵","Sticks"],fiber:["🌿","Fiber"],berries:["🫐","Berries"],rope:["🪢","Rope"],
 copper_ore:["🟠","Copper ore"],copper_ingot:["🟧","Copper ingot"],iron_ore:["⚙️","Iron ore"],iron_ingot:["🔩","Iron ingot"],gold_ore:["🟨","Gold ore"],gold_ingot:["🟡","Gold ingot"],coal:["⚫","Coal"],diamond:["💎","Diamond"],emerald:["🟩","Emerald"],obsidian:["🟪","Obsidian"],
-amethyst:["💜","Amethyst"],vesperite_ore:["🌌","Vesperite ore"],
+amethyst:["💜","Amethyst"],vesperite_ore:["🌌","Vesperite ore"],ruby_chest:["🟥","Ruby chestplate"],
 crystal:["💎","Sky crystal"],star_shard:["✨","Star shard"],leather:["🟤","Leather"],gel:["🟢","Jelly"],
 wood_sword:["🗡️","Wooden sword"],mace:["🔨","Vesperite Mace"],thunder_hammer:["⚡","Thunder Hammer"],sky_gauntlet:["🥊","Sky Gauntlet"],sky_potion:["🧪","Sky Potion"],shield:["🛡️","Shield"],wood_pick:["⛏️","Wooden pickaxe"],wood_shovel:["🪏","Wooden shovel"],wood_hoe:["🔨","Wooden hoe"],wood_axe:["🪓","Wooden axe"],
 stone_pick:["⛏️","Stone pickaxe"],copper_pick:["⛏️","Copper pickaxe"],iron_pick:["⛏️","Iron pickaxe"],diamond_pick:["⛏️","Diamond pickaxe"],emerald_pick:["⛏️","Emerald pickaxe"],copper_sword:["🗡️","Copper sword"],iron_sword:["🗡️","Iron sword"],gold_sword:["🗡️","Gold sword"],diamond_sword:["🗡️","Diamond sword"],emerald_sword:["🗡️","Emerald sword"],
@@ -347,7 +347,7 @@ const recipes=[
 
 const tileColors={
 1:"#58a65c",2:"#936744",3:"#8794a5",4:"#d17a42",5:"#343b4d",6:"#b48a57",7:"#6b8fb5",8:"#80512f",9:"#b98550",
-10:"#292d35",11:"#a7aeb5",12:"#d9ad35",13:"#4bd8e8",14:"#38b86a",15:"#29213f",16:"#f06a24",17:"#4badd8",18:"#9a70ff",19:"#25252b",20:"#c77b43",21:"#aeb8c2",22:"#e7bd43",23:"#d9efff",24:"#d7b16f",25:"#a9e5f5",28:"#ad79e8",32:"#7ce8f5"
+10:"#292d35",11:"#a7aeb5",12:"#d9ad35",13:"#4bd8e8",14:"#38b86a",15:"#29213f",16:"#f06a24",17:"#4badd8",18:"#9a70ff",19:"#25252b",20:"#c77b43",21:"#aeb8c2",22:"#e7bd43",23:"#d9efff",24:"#d7b16f",25:"#a9e5f5",28:"#ad79e8",32:"#7ce8f5",33:"#7a315f"
 };
 
 function resize(){
@@ -371,7 +371,8 @@ function itemName(id){return items[id]?.[1]||id}
 function itemPalette(id){
  const v=String(id||"");
  if(v==="amethyst")return ["#32105e","#8b45d5","#c995ff","#f4e5ff"];
- if(v==="vesperite_ore")return ["#171b45","#5747a8","#b06cff","#7ffff0"];
+ if(v==="vesperite_ore")return ["#24123d","#7140a8","#c46cff","#b8fff6"];
+ if(v==="ruby_chest")return ["#57152a","#a51e45","#f04d72","#ffc2d2"];
  if(v==="mace")return ["#17204d","#5747a8","#b06cff","#7ffff0"];
  if(v==="thunder_hammer")return ["#173a78","#287fe8","#8cecff","#fff7a8"];
  if(v==="sky_gauntlet")return ["#4a185e","#c23ce8","#ff8bd8","#fff2ff"];
@@ -416,6 +417,8 @@ function pixelPattern(id){
    else {rect(7,5,2,9,c[0]);rect(3,2,4,3,c[2]);rect(5,4,6,2,c[1]);}
  }else if(v==="snow"||v==="ice"){
    rect(2,4,12,8,v==="ice"?c[1]:c[2]);rect(4,2,8,3,c[3]);rect(3,12,10,2,c[0]);rect(7,5,2,5,c[3]);
+ }else if(v==="ruby_chest"){
+   rect(3,3,10,10,"#a51e45");rect(1,4,3,5,"#57152a");rect(12,4,3,5,"#57152a");rect(6,4,4,6,"#ff91aa");rect(7,6,2,3,"#fff0f4");
  }else if(/_(helmet|chest|legs|boots)$/.test(v)){
    if(v.endsWith("helmet")){rect(3,4,10,7,c[1]);rect(5,2,6,3,c[2]);rect(2,8,12,3,c[0]);rect(5,6,2,2,c[3]);}
    else if(v.endsWith("chest")){rect(3,3,10,10,c[1]);rect(1,4,3,5,c[0]);rect(12,4,3,5,c[0]);rect(6,4,4,6,c[2]);}
@@ -697,7 +700,7 @@ if(slots)slots[Number(index)]=value;
 function validGear(item,slot){
 if(!item)return true;
 if(slot==="helmet")return /^(wood|iron|gold|diamond|emerald)_helmet$/.test(item);
-if(slot==="chest")return /^(wood|iron|gold|diamond|emerald)_chest$/.test(item);
+if(slot==="chest")return /^(wood|iron|gold|diamond|emerald)_chest$/.test(item)||(item==="ruby_chest"&&me?.username?.toLowerCase()==="ant_king");
 if(slot==="legs")return /^(wood|iron|gold|diamond|emerald)_legs$/.test(item);
 if(slot==="boots")return /^(wood|iron|gold|diamond|emerald)_boots$/.test(item);
 if(slot==="shield")return item==="shield";
@@ -1345,6 +1348,22 @@ socket.on("admin:state",state=>{
   if(me){me.isAdmin=isAdmin;me.flying=adminFlying;}
 });
 socket.on("server:notice",message=>notify(String(message||"Server notice")));
+socket.on("player:death",d=>{
+ if(!me||!d)return;
+ inventorySlots=Array.from({length:27},(_,i)=>d.inventorySlots?.[i]||null);
+ hotbar=Array.from({length:8},(_,i)=>d.hotbar?.[i]||null);
+ if(d.gear)gear={...gear,...d.gear};
+ if(Array.isArray(d.craftSlots))craftSlots=Array.from({length:4},(_,i)=>d.craftSlots[i]||null);
+ if(Array.isArray(d.tableCraftSlots))tableCraftSlots=Array.from({length:9},(_,i)=>d.tableCraftSlots[i]||null);
+ heldStack=null;
+ me.gear={...gear};
+ if(Number.isFinite(d.x))me.x=d.x;
+ if(Number.isFinite(d.y))me.y=d.y;
+ me.vx=0;me.vy=0;me.onGround=false;
+ heldStack=null;
+ renderUI();
+ saveAccountState();
+});
 
 addEventListener("keydown",e=>{
 const k=e.key.toLowerCase();
@@ -1476,10 +1495,10 @@ return berryBushes.find(bush=>
 }
 
 function getBlockBreakTime(tile){
-const base=({1:0.35,2:0.55,3:1.45,4:1.8,8:1.05,9:0.8,10:1.4,11:2.1,12:2.2,13:2.5,14:2.8,15:3.0,18:3.2,19:3.2})[tile]??0.7;
+const base=({1:0.35,2:0.55,3:1.45,4:1.8,8:1.05,9:0.8,10:1.4,11:2.1,12:2.2,13:2.5,14:2.8,15:3.0,18:3.2,19:3.2,33:22})[tile]??0.7;
 const tool=hotbar[selected]?.item;
 const tiers={wood_pick:1,stone_pick:2,copper_pick:3,iron_pick:4,diamond_pick:5,emerald_pick:6};
-const required=({3:1,4:2,10:1,11:2,12:4,13:4,14:5,15:5,18:6,19:4})[tile]||0;
+const required=({3:1,4:2,10:1,11:2,12:4,13:4,14:5,15:5,18:6,19:4,33:6})[tile]||0;
 const toolTier=tiers[tool]||0;
 let multiplier=tiers[tool]?Math.max(0.22,1-tiers[tool]*0.12):1;
 if(required&&toolTier<required)multiplier*=3.5;
@@ -2053,7 +2072,7 @@ if(dir>0){ctx.fillRect(px+12,py+10,2,2);ctx.fillRect(px+17,py+10,2,2);}
 else{ctx.fillRect(px+5,py+10,2,2);ctx.fillRect(px+10,py+10,2,2);}
 ctx.fillStyle=shirt;ctx.fillRect(px+2,py+16,20,9);ctx.fillRect(px,py+17,4,9);ctx.fillRect(px+20,py+17,4,9);
 const pg=p.gear||{};
-const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43cbd6",emerald:"#35a96c"})[String(id||"").split("_")[0]]||"#986333";
+const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43cbd6",emerald:"#35a96c",ruby:"#d52c58"})[String(id||"").split("_")[0]]||"#986333";
 if(pg.chest){ctx.fillStyle=armorColor(pg.chest);ctx.fillRect(px+2,py+15,20,11);}
 if(pg.shield){ctx.fillStyle="#9cc8e8";ctx.fillRect(px+(dir>0?22:-5),py+15,7,12);ctx.fillStyle="#e8f5ff";ctx.fillRect(px+(dir>0?24:-4),py+18,3,6);}
 if(pg.helmet){ctx.fillStyle=armorColor(pg.helmet);ctx.fillRect(px+2,py-2,20,8);ctx.fillRect(px+1,py+3,22,3);}
@@ -2089,7 +2108,7 @@ if(showMap){
     mctx.fillStyle="#78c8e5";mctx.fillRect(0,0,W,H);
     for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++){
       const tile=world[yy]?.[xx];if(!tile)continue;
-      const oreTiles=[4,10,11,12,13,14,28];
+      const oreTiles=[4,10,11,12,13,14,28,33];
       mctx.fillStyle=!revealOreMap&&oreTiles.includes(tile)?tileColors[3]:(tileColors[tile]||"#777");
       mctx.fillRect(xx,yy,1,1);
     }
@@ -2130,7 +2149,8 @@ const right=!!(keys.d||keys.arrowright);
 const inWater=playerInWater();
 const swimUp=!!keys.w;
 const jump=!!(keys.w||keys[" "]||keys.arrowup);
-const desiredVx=(Number(right)-Number(left))*(inWater?145:220);
+const speedMultiplier=gear.chest==="ruby_chest"?2:1;
+const desiredVx=(Number(right)-Number(left))*(inWater?145:220)*speedMultiplier;
 if(performance.now()>=lungeUntil){me.vx+=(desiredVx-me.vx)*Math.min(1,dt*(inWater?7:12));}
 if(left&&!right)facing=-1;
 else if(right&&!left)facing=1;
