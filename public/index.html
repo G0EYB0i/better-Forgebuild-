@@ -280,7 +280,7 @@ copper_ore:["🟠","Copper ore"],copper_ingot:["🟧","Copper ingot"],iron_ore:[
 amethyst:["💜","Amethyst"],vesperite_ore:["🌌","Vesperite ore"],ruby_chest:["🟥","Ruby chestplate"],
 crystal:["💎","Sky crystal"],star_shard:["✨","Star shard"],leather:["🟤","Leather"],gel:["🟢","Jelly"],
 wood_sword:["🗡️","Wooden sword"],mace:["🔨","Vesperite Mace"],thunder_hammer:["⚡","Thunder Hammer"],sky_gauntlet:["🥊","Sky Gauntlet"],sky_potion:["🧪","Sky Potion"],shield:["🛡️","Shield"],wood_pick:["⛏️","Wooden pickaxe"],wood_shovel:["🪏","Wooden shovel"],wood_hoe:["🔨","Wooden hoe"],wood_axe:["🪓","Wooden axe"],
-stone_pick:["⛏️","Stone pickaxe"],copper_pick:["⛏️","Copper pickaxe"],iron_pick:["⛏️","Iron pickaxe"],diamond_pick:["⛏️","Diamond pickaxe"],emerald_pick:["⛏️","Emerald pickaxe"],copper_sword:["🗡️","Copper sword"],iron_sword:["🗡️","Iron sword"],gold_sword:["🗡️","Gold sword"],diamond_sword:["🗡️","Diamond sword"],emerald_sword:["🗡️","Emerald sword"],
+stone_pick:["⛏️","Stone pickaxe"],copper_pick:["⛏️","Copper pickaxe"],iron_pick:["⛏️","Iron pickaxe"],diamond_pick:["⛏️","Diamond pickaxe"],emerald_pick:["⛏️","Emerald pickaxe"],stone_shovel:["🪏","Stone shovel"],copper_shovel:["🪏","Copper shovel"],iron_shovel:["🪏","Iron shovel"],gold_shovel:["🪏","Gold shovel"],diamond_shovel:["🪏","Diamond shovel"],emerald_shovel:["🪏","Emerald shovel"],stone_axe:["🪓","Stone axe"],copper_axe:["🪓","Copper axe"],iron_axe:["🪓","Iron axe"],gold_axe:["🪓","Gold axe"],diamond_axe:["🪓","Diamond axe"],emerald_axe:["🪓","Emerald axe"],stone_hoe:["🔨","Stone hoe"],copper_hoe:["🔨","Copper hoe"],iron_hoe:["🔨","Iron hoe"],gold_hoe:["🔨","Gold hoe"],diamond_hoe:["🔨","Diamond hoe"],emerald_hoe:["🔨","Emerald hoe"],gold_pick:["⛏️","Gold pickaxe"],copper_sword:["🗡️","Copper sword"],iron_sword:["🗡️","Iron sword"],gold_sword:["🗡️","Gold sword"],diamond_sword:["🗡️","Diamond sword"],emerald_sword:["🗡️","Emerald sword"],
 grappling_hook:["","Grappling hook"],glider:["","Cloud glider"],bucket:["🪣","Empty bucket"],water_bucket:["🪣","Water bucket"],
 pork:["","Pork"],wool:["","Wool"],mutton:["","Mutton"],beef:["","Beef"],horn:["","Horn"],
 wood_helmet:["🪖","Wood helmet"],wood_chest:["🦺","Wood chestplate"],wood_legs:["🩳","Wood leggings"],wood_boots:["🥾","Wood boots"],
@@ -307,6 +307,14 @@ const recipes=[
 ["wood_hoe","Wooden hoe",{plank:2,sticks:2},1,"basic"],
 ["wood_axe","Wooden axe",{plank:3,sticks:2},1,"basic"],
 ["stone_pick","Stone pickaxe",{stone:3,sticks:2},1,"basic"],
+["stone_shovel","Stone shovel",{stone:1,sticks:2},1,"basic"],
+["stone_axe","Stone axe",{stone:3,sticks:2},1,"basic"],
+["stone_hoe","Stone hoe",{stone:2,sticks:2},1,"basic"],
+["copper_shovel","Copper shovel",{copper_ingot:1,sticks:2},1,"table"],["copper_axe","Copper axe",{copper_ingot:3,sticks:2},1,"table"],["copper_hoe","Copper hoe",{copper_ingot:2,sticks:2},1,"table"],
+["iron_shovel","Iron shovel",{iron_ingot:1,sticks:2},1,"table"],["iron_axe","Iron axe",{iron_ingot:3,sticks:2},1,"table"],["iron_hoe","Iron hoe",{iron_ingot:2,sticks:2},1,"table"],
+["gold_pick","Gold pickaxe",{gold_ingot:3,sticks:2},1,"table"],["gold_shovel","Gold shovel",{gold_ingot:1,sticks:2},1,"table"],["gold_axe","Gold axe",{gold_ingot:3,sticks:2},1,"table"],["gold_hoe","Gold hoe",{gold_ingot:2,sticks:2},1,"table"],
+["diamond_shovel","Diamond shovel",{diamond:1,sticks:2},1,"table"],["diamond_axe","Diamond axe",{diamond:3,sticks:2},1,"table"],["diamond_hoe","Diamond hoe",{diamond:2,sticks:2},1,"table"],
+["emerald_shovel","Emerald shovel",{emerald:1,diamond:1,sticks:2},1,"table"],["emerald_axe","Emerald axe",{emerald:3,sticks:2},1,"table"],["emerald_hoe","Emerald hoe",{emerald:2,sticks:2},1,"table"],
 ["copper_pick","Copper pickaxe",{copper_ingot:3,sticks:2},1,"table"],
 ["iron_pick","Iron pickaxe",{iron_ingot:3,sticks:2},1,"table"],
 ["diamond_pick","Diamond pickaxe",{diamond:3,sticks:2},1,"table"],
@@ -631,7 +639,7 @@ hasBuildTableNearby()?"Build Table nearby: advanced recipes unlocked. Make stick
 const craftGroups=[
   {title:"Basic Materials",ids:["plank","rope"]},
   {title:"Rare Materials",ids:["vesperite_ore"]},
-  {title:"Tools",ids:["wood_pick","wood_shovel","wood_hoe","wood_axe","stone_pick","copper_pick","iron_pick","diamond_pick","emerald_pick","grappling_hook"]},
+  {title:"Tools",ids:["wood_pick","wood_shovel","wood_hoe","wood_axe","stone_pick","stone_shovel","stone_axe","stone_hoe","copper_pick","copper_shovel","copper_axe","copper_hoe","iron_pick","iron_shovel","iron_axe","iron_hoe","gold_pick","gold_shovel","gold_axe","gold_hoe","diamond_pick","diamond_shovel","diamond_axe","diamond_hoe","emerald_pick","emerald_shovel","emerald_axe","emerald_hoe","grappling_hook"]},
   {title:"Weapons",ids:["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword","mace","thunder_hammer","sky_gauntlet"]},
   {title:"Combat Equipment",ids:["shield","sky_potion","wind_totem"]},
   {title:"Armor Sets",ids:["wood_helmet","wood_chest","wood_legs","wood_boots","iron_helmet","iron_chest","iron_legs","iron_boots","gold_helmet","gold_chest","gold_legs","gold_boots","diamond_helmet","diamond_chest","diamond_legs","diamond_boots","emerald_helmet","emerald_chest","emerald_legs","emerald_boots"]},
@@ -1344,7 +1352,8 @@ socket.on("admin:inventory",data=>{
 });
 socket.on("admin:status",state=>{
   adminFlying=!!state?.flying;
-  if(me)me.flying=adminFlying;
+  if(me){me.flying=adminFlying;me.noclip=!!state?.noclip;}
+  notify(state?.noclip?"No-clip enabled.":(adminFlying?"Admin flight enabled.":"No-clip / flight status updated."));
   notify(adminFlying?"Admin flight enabled. Hold W/Space to rise and S to descend.":"Admin flight disabled.");
 });
 socket.on("admin:oreMap",state=>{if(!isAdmin)return;revealOreMap=!!state?.enabled;miniMapDirty=true;notify(revealOreMap?"Ore locations visible on your map only.":"Ore locations hidden on your map.");});
@@ -1352,7 +1361,7 @@ socket.on("admin:teleport",position=>{if(!me||!position)return;if(Number.isFinit
 socket.on("admin:state",state=>{
   isAdmin=!!state?.isAdmin;
   adminFlying=!!state?.flying;
-  if(me){me.isAdmin=isAdmin;me.flying=adminFlying;}
+  if(me){me.isAdmin=isAdmin;me.flying=adminFlying;me.noclip=!!state?.noclip;}
 });
 socket.on("server:notice",message=>notify(String(message||"Server notice")));
 socket.on("player:death",d=>{
@@ -1476,6 +1485,7 @@ return false;
 }
 
 function solidAt(tx,ty){
+if(me?.noclip)return false;
 if(tx<0||tx>=W||ty<0)return false;
 if(ty>=H)return true;
 if(world[ty]?.[tx] && world[ty][tx]!==16 && world[ty][tx]!==17)return true;
@@ -1504,14 +1514,15 @@ return berryBushes.find(bush=>
 function getBlockBreakTime(tile){
 const base=({1:0.35,2:0.55,3:1.45,4:1.8,8:1.05,9:0.8,10:1.4,11:2.1,12:2.2,13:2.5,14:2.8,15:3.0,18:3.2,19:3.2,33:22})[tile]??0.7;
 const tool=hotbar[selected]?.item;
-const tiers={wood_pick:1,stone_pick:2,copper_pick:3,iron_pick:4,diamond_pick:5,emerald_pick:6};
+const tiers={wood_pick:1,stone_pick:2,copper_pick:3,iron_pick:4,gold_pick:4,diamond_pick:5,emerald_pick:6};
 const required=({3:1,4:2,10:1,11:2,12:4,13:4,14:5,15:5,18:6,19:4,33:6})[tile]||0;
 const toolTier=tiers[tool]||0;
 let multiplier=tiers[tool]?Math.max(0.22,1-tiers[tool]*0.12):1;
 if(required&&toolTier<required)multiplier*=3.5;
-if(tool==="wood_axe"&&(tile===8||tile===9))multiplier=0.28;
-if(tool==="wood_shovel"&&(tile===1||tile===2))multiplier=0.3;
-if(tool==="wood_hoe"&&tile===2)multiplier=0.45;
+const materialTier=({wood:1,stone:2,copper:3,iron:4,gold:4,diamond:5,emerald:6})[String(tool||"").split("_")[0]]||0;
+if(tool.endsWith("_axe")&&(tile===8||tile===9))multiplier=Math.max(0.16,0.32-materialTier*0.025);
+if(tool.endsWith("_shovel")&&(tile===1||tile===2||tile===24))multiplier=Math.max(0.16,0.34-materialTier*0.025);
+if(tool.endsWith("_hoe")&&(tile===2||tile===1))multiplier=Math.max(0.2,0.48-materialTier*0.025);
 return base*multiplier;
 }
 
@@ -1662,7 +1673,7 @@ if(structure?.kind==="build_table"){
 const tile=world[t.y]?.[t.x];
 if(tile){
 const tool=hotbar[selected]?.item;
-const tiers={wood_pick:1,stone_pick:2,copper_pick:3,iron_pick:4,diamond_pick:5,emerald_pick:6};
+const tiers={wood_pick:1,stone_pick:2,copper_pick:3,iron_pick:4,gold_pick:4,diamond_pick:5,emerald_pick:6};
 if(tile===18&&tool!=="emerald_pick"){notify("Only an Emerald Pickaxe can break this crystal.");return;}
 if(tile===19&&!['iron_pick','diamond_pick','emerald_pick'].includes(tool)){notify("Dark stone requires an Iron Pickaxe or better.");return;}
 if(tile===16||tile===17){notify("That material cannot be mined.");return;}
