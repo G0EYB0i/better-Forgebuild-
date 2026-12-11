@@ -659,7 +659,7 @@ setInterval(() => {
 
 setInterval(() => {
   if (
-    skyCrystals.length < 2 &&
+    skyCrystals.length < 5 &&
     Math.random() < 0.12
   ) {
     spawnSkyCrystal();
