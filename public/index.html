@@ -241,6 +241,7 @@ let keys={};
 let mouse={x:0,y:0};
 let facing=1,selected=0;
 let showMap=false,inventoryOpen=false,craftOpen=false;
+let revealOreMap=false;
 let grapple=null,gliding=false,lungeUntil=0;
 let hp=100,xp=0,level=1;
 let spawnPoint=null;
@@ -274,8 +275,9 @@ const items={
 grass:["","Grass"],dirt:["","Dirt"],stone:["","Stone"],wood:["","Wood"],
 plank:["🪵","Planks"],sticks:["🪵","Sticks"],fiber:["🌿","Fiber"],berries:["🫐","Berries"],rope:["🪢","Rope"],
 copper_ore:["🟠","Copper ore"],copper_ingot:["🟧","Copper ingot"],iron_ore:["⚙️","Iron ore"],iron_ingot:["🔩","Iron ingot"],gold_ore:["🟨","Gold ore"],gold_ingot:["🟡","Gold ingot"],coal:["⚫","Coal"],diamond:["💎","Diamond"],emerald:["🟩","Emerald"],obsidian:["🟪","Obsidian"],
-crystal:["💎","Sky crystal"],star_shard:["✨","Star shard"],hollow_core:["","Hollow Core"],leather:["🟤","Leather"],gel:["🟢","Jelly"],
-wood_sword:["🗡️","Wooden sword"],mace:["🔨","Mace"],thunder_hammer:["⚡","Thunder Hammer"],sky_gauntlet:["🥊","Sky Gauntlet"],sky_potion:["🧪","Sky Potion"],shield:["🛡️","Shield"],wood_pick:["⛏️","Wooden pickaxe"],wood_shovel:["🪏","Wooden shovel"],wood_hoe:["🔨","Wooden hoe"],wood_axe:["🪓","Wooden axe"],
+amethyst:["💜","Amethyst"],ruby:["♦️","Ruby"],sapphire:["🔷","Sapphire"],vesperite_ore:["🌌","Vesperite ore"],
+crystal:["💎","Sky crystal"],star_shard:["✨","Star shard"],leather:["🟤","Leather"],gel:["🟢","Jelly"],
+wood_sword:["🗡️","Wooden sword"],mace:["🔨","Vesperite Mace"],thunder_hammer:["⚡","Thunder Hammer"],sky_gauntlet:["🥊","Sky Gauntlet"],sky_potion:["🧪","Sky Potion"],shield:["🛡️","Shield"],wood_pick:["⛏️","Wooden pickaxe"],wood_shovel:["🪏","Wooden shovel"],wood_hoe:["🔨","Wooden hoe"],wood_axe:["🪓","Wooden axe"],
 stone_pick:["⛏️","Stone pickaxe"],copper_pick:["⛏️","Copper pickaxe"],iron_pick:["⛏️","Iron pickaxe"],diamond_pick:["⛏️","Diamond pickaxe"],emerald_pick:["⛏️","Emerald pickaxe"],copper_sword:["🗡️","Copper sword"],iron_sword:["🗡️","Iron sword"],gold_sword:["🗡️","Gold sword"],diamond_sword:["🗡️","Diamond sword"],emerald_sword:["🗡️","Emerald sword"],
 grappling_hook:["","Grappling hook"],glider:["","Cloud glider"],bucket:["🪣","Empty bucket"],water_bucket:["🪣","Water bucket"],
 pork:["","Pork"],wool:["","Wool"],mutton:["","Mutton"],beef:["","Beef"],horn:["","Horn"],
@@ -292,7 +294,8 @@ const recipes=[
 ["plank","Planks",{wood:1},4,"basic"],
 ["rope","Rope",{fiber:3},2,"basic"],
 ["wood_sword","Wooden sword",{plank:2,sticks:1},1,"basic"],
-["mace","Mace",{hollow_core:1,sticks:2},1,"table"],
+["mace","Vesperite Mace",{vesperite_ore:1,crystal:4,sticks:2},1,"table"],
+["vesperite_ore","Vesperite ore",{amethyst:1,diamond:1,emerald:1},1,"table"],
 ["thunder_hammer","Thunder Hammer",{iron_ingot:8,crystal:1,sticks:3},1,"table"],
 ["sky_gauntlet","Sky Gauntlet",{crystal:3,iron_ingot:5,sticks:2},1,"table"],
 ["shield","Shield",{iron_ingot:5,plank:4},1,"table"],
@@ -343,7 +346,7 @@ const recipes=[
 
 const tileColors={
 1:"#58a65c",2:"#936744",3:"#8794a5",4:"#d17a42",5:"#343b4d",6:"#b48a57",7:"#6b8fb5",8:"#80512f",9:"#b98550",
-10:"#292d35",11:"#a7aeb5",12:"#d9ad35",13:"#4bd8e8",14:"#38b86a",15:"#29213f",16:"#f06a24",17:"#4badd8",18:"#9a70ff",28:"#7b5aa8",19:"#25252b",20:"#c77b43",21:"#aeb8c2",22:"#e7bd43",23:"#d9efff",24:"#d7b16f",25:"#a9e5f5"
+10:"#292d35",11:"#a7aeb5",12:"#d9ad35",13:"#4bd8e8",14:"#38b86a",15:"#29213f",16:"#f06a24",17:"#4badd8",18:"#9a70ff",19:"#25252b",20:"#c77b43",21:"#aeb8c2",22:"#e7bd43",23:"#d9efff",24:"#d7b16f",25:"#a9e5f5",28:"#ad79e8",29:"#d83b62",30:"#397fe0",32:"#7ce8f5"
 };
 
 function resize(){
@@ -366,8 +369,11 @@ notify.timer=setTimeout(()=>n.style.opacity=0,2200);
 function itemName(id){return items[id]?.[1]||id}
 function itemPalette(id){
  const v=String(id||"");
- if(v==="hollow_core")return ["#30104f","#8b35d6","#e45cff","#fff0ff"];
- if(v==="mace")return ["#39214f","#9b54d9","#f1b8ff","#fff1a8"];
+ if(v==="amethyst")return ["#32105e","#8b45d5","#c995ff","#f4e5ff"];
+ if(v==="ruby")return ["#5b1022","#b51f48","#f45a79","#ffd1df"];
+ if(v==="sapphire")return ["#102c68","#2866c7","#65b8ff","#e0f4ff"];
+ if(v==="vesperite_ore")return ["#171b45","#5747a8","#b06cff","#7ffff0"];
+ if(v==="mace")return ["#17204d","#5747a8","#b06cff","#7ffff0"];
  if(v==="thunder_hammer")return ["#173a78","#287fe8","#8cecff","#fff7a8"];
  if(v==="sky_gauntlet")return ["#4a185e","#c23ce8","#ff8bd8","#fff2ff"];
  if(v==="sky_potion")return ["#174b85","#22bde8","#9bfff5","#ffffff"];
@@ -428,10 +434,13 @@ function pixelPattern(id){
    rect(3,6,4,4,"#a62d62");rect(7,4,4,4,"#cf477c");rect(8,9,4,4,"#a62d62");rect(4,4,3,2,"#5d9b45");rect(10,3,3,2,"#75b957");
  }else if(/_ingot$/.test(v)){
    rect(3,5,10,7,c[1]);rect(5,3,7,2,c[2]);rect(4,7,8,3,c[2]);rect(5,11,7,2,c[0]);rect(7,6,3,2,c[3]);
+ }else if(["amethyst","ruby","sapphire","vesperite_ore"].includes(v)){
+   rect(6,1,5,3,c[3]);rect(3,4,10,7,c[1]);rect(5,11,6,3,c[0]);rect(7,4,3,5,c[2]);rect(4,6,2,3,c[2]);rect(10,6,2,3,c[3]);
  }else if(/_ore$/.test(v)||["coal","diamond","emerald","obsidian","crystal","star_shard"].includes(v)){
    rect(3,3,9,10,c[0]);rect(2,6,3,6,c[1]);rect(6,2,6,3,c[1]);rect(8,5,5,7,c[2]);rect(5,9,5,3,c[3]);
  }else if(v==="mace"){
-   rect(6,7,3,8,c[0]);rect(3,2,10,6,c[1]);rect(4,1,8,2,c[3]);rect(2,4,12,2,c[2]);
+   // Vesperite Mace: luminous faceted head with a star-core and rune-like highlights.
+   rect(7,7,2,8,c[0]);rect(5,5,6,3,c[1]);rect(3,1,10,5,c[1]);rect(5,0,6,2,c[2]);rect(2,3,12,2,c[2]);rect(6,2,4,3,c[3]);rect(4,5,2,2,c[2]);rect(10,5,2,2,c[2]);
  }else if(v==="thunder_hammer"){
    rect(7,6,2,9,c[0]);rect(3,2,10,5,c[1]);rect(5,0,6,2,c[3]);rect(2,4,12,2,c[2]);rect(10,7,3,3,c[3]);
  }else if(v==="sky_gauntlet"){
@@ -442,8 +451,6 @@ function pixelPattern(id){
    rect(3,2,10,2,c[3]);rect(2,4,12,6,c[1]);rect(4,10,8,3,c[2]);rect(6,13,4,2,c[0]);rect(7,4,2,7,c[3]);
  }else if(v==="wind_totem"){
    rect(7,3,2,11,c[0]);rect(3,2,4,2,c[2]);rect(9,2,4,2,c[2]);rect(2,5,4,2,c[3]);rect(10,5,4,2,c[3]);rect(5,0,6,2,c[1]);
- }else if(v==="hollow_core"){
-   rect(4,2,8,2,c[2]);rect(2,4,12,8,c[1]);rect(4,6,8,4,c[0]);rect(6,7,4,2,c[3]);rect(5,12,6,2,c[2]);
  }else if(v==="wood"||v==="plank"){
    rect(2,4,12,8,c[1]);rect(3,5,10,2,c[2]);rect(3,9,10,2,c[0]);rect(5,4,2,8,c[0]);
  }else if(v==="stone"||v==="dirt"||v==="sand"||v==="grass_block"){
@@ -614,6 +621,7 @@ hasBuildTableNearby()?"Build Table nearby: advanced recipes unlocked. Make stick
 
 const craftGroups=[
   {title:"Basic Materials",ids:["plank","rope"]},
+  {title:"Rare Materials",ids:["vesperite_ore"]},
   {title:"Tools",ids:["wood_pick","wood_shovel","wood_hoe","wood_axe","stone_pick","copper_pick","iron_pick","diamond_pick","emerald_pick","grappling_hook"]},
   {title:"Weapons",ids:["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword","mace","thunder_hammer","sky_gauntlet"]},
   {title:"Combat Equipment",ids:["shield","sky_potion"]},
@@ -1678,8 +1686,9 @@ requestPlacement("structure",{kind:item,x:t.x,y:t.y},item);
 return;
 }
 
-const map={dirt:2,stone:3,grass:1,wall:6,platform:7,wood:8,plank:9,obsidian:15,dark_stone:19,hollow_core:28,
+const map={dirt:2,stone:3,grass:1,wall:6,platform:7,wood:8,plank:9,obsidian:15,dark_stone:19,
   copper_ore:4,coal:10,iron_ore:11,gold_ore:12,diamond:13,emerald:14,
+  amethyst:28,ruby:29,sapphire:30,crystal:32,
   copper_ingot:20,iron_ingot:21,gold_ingot:22,snow:23,sand:24,ice:25,jungle_grass:26,dead_grass:27};
 const tile=map[item];
 if(tile&&stack?.count>0){
@@ -2079,7 +2088,9 @@ if(showMap){
     mctx.fillStyle="#78c8e5";mctx.fillRect(0,0,W,H);
     for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++){
       const tile=world[yy]?.[xx];if(!tile)continue;
-      mctx.fillStyle=tileColors[tile]||"#777";mctx.fillRect(xx,yy,1,1);
+      const oreTiles=[4,10,11,12,13,14,28,29,30];
+      mctx.fillStyle=!revealOreMap&&oreTiles.includes(tile)?tileColors[3]:(tileColors[tile]||"#777");
+      mctx.fillRect(xx,yy,1,1);
     }
     miniMapDirty=false;
   }
