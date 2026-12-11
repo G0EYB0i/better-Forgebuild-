@@ -269,9 +269,7 @@ function decorateUnderground() {
     { tile: 12, minY: 60, maxY: 90, count: 14 },
     { tile: 13, minY: 100, maxY: 120, count: 10 },
     { tile: 14, minY: 120, maxY: 169, count: 12 },
-    { tile: 28, minY: 145, maxY: 173, count: 24 }, // Amethyst
-    { tile: 29, minY: 90, maxY: 135, count: 20 },  // Ruby
-    { tile: 30, minY: 65, maxY: 110, count: 20 }   // Sapphire
+    { tile: 28, minY: 120, maxY: 173, count: 28 } // Amethyst replaces Hollow Core
   ];
 
   for (const vein of veins) {
@@ -459,7 +457,7 @@ const ITEM_IDS = new Set([
   "iron_ore", "iron_ingot",
   "gold_ore", "gold_ingot",
   "coal", "diamond", "emerald",
-  "obsidian", "crystal", "star_shard", "amethyst", "ruby", "sapphire", "vesperite_ore",
+  "obsidian", "crystal", "star_shard", "amethyst", "vesperite_ore",
   "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "ice", "sand",
   "wood_sword", "wood_pick", "wood_shovel", "mace", "thunder_hammer", "sky_gauntlet", "sky_potion", "shield",
   "wood_hoe", "wood_axe",
@@ -1023,6 +1021,8 @@ io.on("connection", socket => {
       name: account.username,
       x,
       y,
+      spawnX: x,
+      spawnY: y,
       vx: 0,
       vy: 0,
       facing: 1,
@@ -1130,7 +1130,7 @@ io.on("connection", socket => {
     const command = (args.shift() || "").toLowerCase();
 
     if (command === "help") {
-      tell("Admin commands: /give <item> [amount], /craft or /craftall, /fly, /ores, /kick <username>, /ban <username>, /unban <username>");
+      tell("Admin commands: /give <item> [amount], /craft or /craftall, /fly, /ores, /tp <player|x y>, /tphere <player>, /tpspawn, /kick <username>, /ban <username>, /unban <username>");
       return;
     }
 
@@ -1138,6 +1138,53 @@ io.on("connection", socket => {
       me.showOreMap = !me.showOreMap;
       socket.emit("admin:oreMap", { enabled: me.showOreMap });
       tell("Ore map visibility " + (me.showOreMap ? "enabled for you only." : "disabled."));
+      return;
+    }
+
+    if (command === "tp" || command === "teleport") {
+      if (args.length === 1) {
+        const wanted = String(args[0]).toLowerCase();
+        const target = Object.values(players).find(p => p && String(p.username || p.name || "").toLowerCase() === wanted);
+        if (!target) { tell("Player not found: " + args[0]); return; }
+        me.x = clamp(target.x, 0, W * TILE - 24);
+        me.y = clamp(target.y, 0, H * TILE - 30);
+      } else if (args.length >= 2 && Number.isFinite(Number(args[0])) && Number.isFinite(Number(args[1]))) {
+        // Coordinates are world tile coordinates, not pixels.
+        me.x = clamp(Math.floor(Number(args[0])) * TILE, 0, W * TILE - 24);
+        me.y = clamp(Math.floor(Number(args[1])) * TILE, 0, H * TILE - 30);
+      } else {
+        tell("Usage: /tp <player> OR /tp <tileX> <tileY>"); return;
+      }
+      me.vx = 0; me.vy = 0;
+      socket.emit("admin:teleport", { x: me.x, y: me.y });
+      io.emit("playerMove", me);
+      tell("Teleported.");
+      return;
+    }
+
+    if (command === "tphere") {
+      const wanted = String(args[0] || "").toLowerCase();
+      const entry = Object.entries(players).find(([, p]) => p && String(p.username || p.name || "").toLowerCase() === wanted);
+      if (!entry) { tell("Player not found: " + (args[0] || "")); return; }
+      const [targetId, target] = entry;
+      target.x = clamp(me.x + 40, 0, W * TILE - 24);
+      target.y = clamp(me.y, 0, H * TILE - 30);
+      target.vx = 0; target.vy = 0;
+      io.to(targetId).emit("admin:teleport", { x: target.x, y: target.y });
+      io.emit("playerMove", target);
+      tell("Teleported " + target.username + " to you.");
+      return;
+    }
+
+    if (command === "tpspawn") {
+      const spawnX = Number.isFinite(Number(me.spawnX)) ? Number(me.spawnX) : 5 * TILE;
+      const spawnY = Number.isFinite(Number(me.spawnY)) ? Number(me.spawnY) : 20 * TILE;
+      me.x = clamp(spawnX, 0, W * TILE - 24);
+      me.y = clamp(spawnY, 0, H * TILE - 30);
+      me.vx = 0; me.vy = 0;
+      socket.emit("admin:teleport", { x: me.x, y: me.y });
+      io.emit("playerMove", me);
+      tell("Teleported to spawn.");
       return;
     }
 
@@ -1350,8 +1397,6 @@ io.on("connection", socket => {
       18: 6,
       19: 4,
       28: 6,
-      29: 5,
-      30: 4,
       32: 6
     })[tile] || 0;
 
@@ -1388,8 +1433,6 @@ io.on("connection", socket => {
       18: "crystal",
       19: "dark_stone",
       28: "amethyst",
-      29: "ruby",
-      30: "sapphire",
       32: "crystal",
       23: "snow",
       24: "sand",
@@ -1918,6 +1961,40 @@ io.on("connection", socket => {
   // PLAYER-ONLY COMBAT
   // ----------------------------------------------------
 
+  // Each equipped armor piece contributes damage resistance. Higher tiers
+  // protect more, and the total armor contribution is capped at 60%.
+  function playerDamageReduction(target) {
+    const tierReduction = { wood: 0.05, iron: 0.09, gold: 0.11, diamond: 0.14, emerald: 0.16 };
+    let armorReduction = 0;
+    for (const slot of ["helmet", "chest", "legs", "boots"]) {
+      const item = target.gear?.[slot];
+      if (typeof item !== "string") continue;
+      const tier = item.split("_")[0];
+      armorReduction += tierReduction[tier] || 0;
+    }
+    armorReduction = Math.min(0.64, armorReduction);
+    const shieldMultiplier = target.gear?.shield === "shield" ? 0.72 : 1;
+    return 1 - (1 - armorReduction) * shieldMultiplier;
+  }
+
+  function damagePlayer(target, rawDamage) {
+    if (!target || target.crownEquipped === true) return 0;
+    const reduction = playerDamageReduction(target);
+    const dealt = Math.max(1, Math.ceil(rawDamage * (1 - reduction)));
+    target.hp = Math.max(0, (Number.isFinite(target.hp) ? target.hp : 100) - dealt);
+    io.emit("playerHealth", { id: target.id, hp: target.hp });
+    if (target.hp <= 0) {
+      target.hp = 100;
+      target.x = (8 + Math.floor(Math.random() * 10)) * TILE;
+      target.y = 350;
+      target.vx = 0;
+      target.vy = 0;
+      io.emit("playerHealth", { id: target.id, hp: 100 });
+      io.emit("playerMove", target);
+    }
+    return dealt;
+  }
+
   socket.on("attack", p => {
     const me = players[socket.id];
     if (!me || !p) return;
@@ -1934,7 +2011,7 @@ io.on("connection", socket => {
     me.lastAttackAt = now;
     const facing = Number(p.facing) < 0 ? -1 : 1;
     const ox = me.x + 12, oy = me.y + 15;
-    const damageMap = {wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:14,diamond_sword:22,emerald_sword:26,mace:12,thunder_hammer:22,sky_gauntlet:18};
+    const damageMap = {wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:19,diamond_sword:22,emerald_sword:26,mace:12,thunder_hammer:22,sky_gauntlet:18};
     let damage = damageMap[selectedItem] || 8;
     if (selectedItem === "mace") {
       const fallSpeed = Math.max(0, Number(me.vy) || 0);
@@ -1947,16 +2024,12 @@ io.on("connection", socket => {
       const targetDx = target.x + 12 - ox, targetDy = target.y + 15 - oy;
       const inRange = selectedItem === "thunder_hammer" ? Math.abs(targetDx) <= 210 && Math.abs(targetDy) <= 62 : Math.hypot(targetDx, targetDy) <= radius;
       if (!inRange) continue;
-      if (target.crownEquipped === true) { hit = true; continue; }
-      const shielded = target.gear?.shield === "shield";
-      target.hp = Math.max(0, (Number.isFinite(target.hp) ? target.hp : 100) - Math.ceil(damage * (shielded ? 0.72 : 1)));
+      damagePlayer(target, damage);
       if (selectedItem === "thunder_hammer") {
         const dx = target.x - me.x; target.vx = (dx < 0 ? -1 : 1) * 330; target.vy = -180;
         target.stunnedUntil = now + 1800;
         io.emit("playerStun", {id:target.id, until:target.stunnedUntil});
       }
-      io.emit("playerHealth", {id:target.id,hp:target.hp});
-      if (target.hp <= 0) { target.hp=100; target.x=(8+Math.floor(Math.random()*10))*TILE; target.y=350; io.emit("playerHealth",{id:target.id,hp:100}); }
       hit = true;
     }
     for (const animal of [...animals]) {
@@ -2009,9 +2082,8 @@ io.on("connection", socket => {
       for (const target of Object.values(players)) {
         if (!target || target.id===socket.id) continue;
         const dx=target.x+12-ox, dy=target.y+15-oy;
-        if (dx*facing>=-10 && dx*facing<=260 && Math.abs(dy)<55 && target.crownEquipped!==true) {
-          target.hp=Math.max(0,(Number(target.hp)||100)-18);
-          io.emit("playerHealth",{id:target.id,hp:target.hp});
+        if (dx*facing>=-10 && dx*facing<=260 && Math.abs(dy)<55) {
+          damagePlayer(target, 18);
         }
       }
       for (const animal of [...animals]) {
@@ -2043,7 +2115,7 @@ io.on("connection", socket => {
     const slot = Number(payload.slot);
     const held = me.hotbar?.[slot]?.item;
     if (!Number.isInteger(slot) || !["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword","mace","thunder_hammer","sky_gauntlet"].includes(held)) return;
-    const damage = ({wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:14,diamond_sword:22,emerald_sword:26,mace:12,thunder_hammer:22,sky_gauntlet:18})[held];
+    const damage = ({wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:19,diamond_sword:22,emerald_sword:26,mace:12,thunder_hammer:22,sky_gauntlet:18})[held];
     animal.hp -= damage;
     if (animal.hp <= 0) {
       const products = animal.type === "pig" ? [["pork",2 + Math.floor(Math.random()*2)]] : animal.type === "sheep" ? [["wool",1 + Math.floor(Math.random()*2)],["mutton",1 + Math.floor(Math.random()*2)]] : [["leather",1 + Math.floor(Math.random()*2)],["horn",1],["beef",2 + Math.floor(Math.random()*2)]];
