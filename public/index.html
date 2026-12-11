@@ -423,8 +423,7 @@ notify.timer=setTimeout(()=>n.style.opacity=0,2200);
 function itemName(id){return items[id]?.[1]||id}
 function itemPalette(id){
  const v=String(id||"");
- if(v==="chroma_ingot"||v.startsWith("chroma_"))return ["#07090d","#252c34","#596571","#b8c3cd"];
- if(v==="vesperite_ore"||v.startsWith("vesperite_"))return ["#05040a","#171321","#39274f","#9a78c5"];
+ if(v==="chroma_ingot"||v.startsWith("chroma_")||v.startsWith("vesperite_")||v==="mace")return ["#164b36","#2da86b","#8be6a9","#d5ffe0"];
  if(v==="ultra_chromium")return ["#090a10","#333548","#72748b","#c9d2e8"];
  if(v==="mollia")return ["#173b42","#368b83","#9af2d4","#f4ffda"];
  if(v==="amethyst")return ["#32105e","#8b45d5","#c995ff","#f4e5ff"];
@@ -531,8 +530,8 @@ function pixelPattern(id){
  }
  // Material-wide texture reroll: preserve every item's silhouette, but give every
  // Vesperite/Chrōma icon its own dark, branching, high-contrast material finish.
- const isVesperite=v.startsWith("vesperite_")||v==="mace";
- const isChroma=v.startsWith("chroma_");
+ const isVesperite=false;
+ const isChroma=false;
  if(isVesperite||isChroma){
    let seed=0;for(let i=0;i<v.length;i++)seed=(seed*33+v.charCodeAt(i))>>>0;
    const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
@@ -1715,7 +1714,7 @@ if(Math.hypot(wx-(me.x+12),wy-(me.y+15))>170)return;
 
 const skyCrystal=skyCrystals.find(c=>Math.abs(wx-c.x)<20&&Math.abs(wy-c.y)<22);
 if(skyCrystal){
-  if(hotbar[selected]?.item!=="emerald_pick"){notify("Only an Emerald Pickaxe can break a Sky Crystal.");return;}
+  if(!["emerald_pick","vesperite_pick","chroma_pick"].includes(hotbar[selected]?.item)){notify("An Emerald Pickaxe or better is required to break a Sky Crystal.");return;}
   socket.emit("hotbar:sync",hotbar);
   socket.emit("breakSkyCrystal",{id:skyCrystal.id,slot:selected});
   return;
@@ -2089,7 +2088,7 @@ ctx.clearRect(0,0,w,h);
   ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
   // The overworld-to-Nox sky transition is at world Y=188, above the
   // Ultra Chromium barrier and the 30-block empty descent gap.
-  if(me&&me.y>=188*TILE){
+  if(me&&me.y>=179*TILE){
     const noxSky=ctx.createLinearGradient(0,0,0,h);
     noxSky.addColorStop(0,"#8f071d");noxSky.addColorStop(0.55,"#d71935");noxSky.addColorStop(1,"#f0444b");
     ctx.fillStyle=noxSky;ctx.fillRect(0,0,w,h);
@@ -2233,10 +2232,10 @@ if(dir>0){ctx.fillRect(px+12,py+10,2,2);ctx.fillRect(px+17,py+10,2,2);}
 else{ctx.fillRect(px+5,py+10,2,2);ctx.fillRect(px+10,py+10,2,2);}
 ctx.fillStyle=shirt;ctx.fillRect(px+2,py+16,20,9);ctx.fillRect(px,py+17,4,9);ctx.fillRect(px+20,py+17,4,9);
 const pg=p.gear||{};
-const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43cbd6",emerald:"#35a96c",vesperite:"#171321",chroma:"#303943",ruby:"#d52c58"})[String(id||"").split("_")[0]]||"#986333";
+const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43cbd6",emerald:"#35a96c",vesperite:"#35a96c",chroma:"#35a96c",ruby:"#d52c58"})[String(id||"").split("_")[0]]||"#986333";
  const armorVeins=(id,x,y,w,h)=>{
    const v=String(id||"");
-   if(v.startsWith("vesperite_")){
+   if(false && v.startsWith("vesperite_")){
      // Near-black forged plates with branching violet crystal seams.
      ctx.fillStyle="#08060d";ctx.fillRect(x,y,w,h);
      ctx.fillStyle="#21182d";ctx.fillRect(x+1,y+1,Math.max(2,w*.42),Math.max(2,h*.34));ctx.fillRect(x+w*.52,y+h*.55,Math.max(2,w*.42),Math.max(2,h*.35));
@@ -2247,7 +2246,7 @@ const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43
      ctx.moveTo(x+w*.32,y+h*.55);ctx.lineTo(x+w*.16,y+h*.38);ctx.stroke();
      ctx.strokeStyle="#b68be3";ctx.lineWidth=Math.max(1,w*.035);ctx.beginPath();ctx.moveTo(x+w*.2,y+h*.73);ctx.lineTo(x+w*.38,y+h*.51);ctx.lineTo(x+w*.47,y+h*.3);ctx.stroke();
      ctx.fillStyle="#e0d1f4";ctx.fillRect(x+w*.65,y+h*.1,Math.max(1,w*.09),Math.max(1,h*.12));
-   }else if(v.startsWith("chroma_")){
+   }else if(false && v.startsWith("chroma_")){
      // Layered gunmetal with distinct red and blue branching mineral channels.
      ctx.fillStyle="#090d12";ctx.fillRect(x,y,w,h);
      ctx.fillStyle="#303b46";ctx.fillRect(x+1,y+1,Math.max(2,w*.38),Math.max(2,h*.34));ctx.fillRect(x+w*.55,y+h*.52,Math.max(2,w*.4),Math.max(2,h*.38));
@@ -2260,15 +2259,6 @@ const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43
 if(pg.chest){
  ctx.fillStyle=armorColor(pg.chest);ctx.fillRect(px+2,py+15,20,11);armorVeins(pg.chest,px+2,py+15,20,11);
  // Shoulder caps and plated forearms make the equipped rare sets stand out on the full character.
- if(pg.chest.startsWith("vesperite_")||pg.chest.startsWith("chroma_")){
-   ctx.fillStyle=pg.chest.startsWith("vesperite_")?"#09070f":"#11161c";
-   ctx.fillRect(px,py+16,6,6);ctx.fillRect(px+18,py+16,6,6);
-   ctx.fillStyle=pg.chest.startsWith("vesperite_")?"#49335f":"#697681";
-   ctx.fillRect(px+1,py+16,4,2);ctx.fillRect(px+19,py+16,4,2);
-   armorVeins(pg.chest,px,py+16,6,6);armorVeins(pg.chest,px+18,py+16,6,6);
-   ctx.fillStyle=pg.chest.startsWith("vesperite_")?"#a985d2":"#9c293d";
-   ctx.fillRect(px+3,py+18,1,2);ctx.fillRect(px+20,py+18,1,2);
- }
  if(pg.chest==="ruby_chest"){
    // Small branching ruby veins make the equipped chestplate visibly distinct.
    ctx.fillStyle="#ff7898";ctx.fillRect(px+7,py+17,2,3);ctx.fillRect(px+9,py+19,4,2);ctx.fillRect(px+13,py+18,2,3);
