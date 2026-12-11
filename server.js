@@ -229,11 +229,12 @@ function surfaceAt(x) {
 }
 
 function noxSurfaceAt(x) {
-  // Taller ridges, steep shoulders, and broad valleys across Noxumbria.
-  const broad = Math.sin(x * 0.026) * 7;
-  const ridge = Math.sin(x * 0.071) * 5;
-  const jagged = Math.sin(x * 0.163) * 2;
-  return Math.max(210, 222 + Math.floor(broad + ridge + jagged));
+  // Much taller, sharper mountain chains with broad high ridges and deep valleys.
+  const broad = Math.sin(x * 0.018) * 13;
+  const ridge = Math.sin(x * 0.057) * 9;
+  const jagged = Math.sin(x * 0.147) * 5;
+  const peaks = Math.sin(x * 0.009 + 1.7) * 5;
+  return Math.max(209, 229 + Math.floor(broad + ridge + jagged + peaks));
 }
 
 function generateWorld() {
@@ -241,8 +242,8 @@ function generateWorld() {
     Array.from({ length: W }, (_, x) => {
       const surface = surfaceAt(x);
       const biome = biomeAt(x);
-      // Three Ultra Chromium rows, then exactly 30 empty rows.
-      // Ultra Chromium occupies Y=176..178; the gap is Y=179..208.
+      // Five Ultra Chromium rows (Y=174..178), then exactly 30 empty rows (179..208).
+      // The former unbreakable barrier row is now breakable Ultra Chromium.
       if (y >= 179 && y < 209) return 0;
       if (y >= 209) {
         const noxSurface = noxSurfaceAt(x);
@@ -255,8 +256,8 @@ function generateWorld() {
       }
       if (y < surface) return 0;
       if (y === surface) return biome === "cold" ? 23 : biome === "warm" ? 24 : biome === "jungle" ? 26 : biome === "savanna" ? 27 : 1;
-      if (y >= 176 && y < 179) return 35;
-      if (y >= 175) return 5;
+      if (y >= 174 && y < 179) return 35;
+      if (y >= 179) return 5;
       const depth = y - surface;
       if (biome === "cold" && depth <= 2 && Math.random() < 0.62) return 2;
       if (biome === "jungle" && depth <= 2 && Math.random() < 0.78) return 2;
@@ -292,27 +293,15 @@ for (let cx = 34; cx < W - 20; cx += 70 + Math.floor(Math.random() * 52)) {
   }
 }
 
-// Large, finite poison-water pools use a fixed world waterline at Y=217.
-// Terrain is excavated only where the local surface reaches below the waterline;
-// the pool is contained by a solid floor and never scattered underground.
-const NOX_POOL_LEVEL = 217;
-for (let cx = 55 + Math.floor(Math.random() * 35); cx < W - 35; cx += 150 + Math.floor(Math.random() * 115)) {
-  const halfWidth = 8 + Math.floor(Math.random() * 10);
-  for (let x = cx - halfWidth; x <= cx + halfWidth; x++) {
-    const groundY = noxSurfaceAt(x);
-    // Carve from the fixed Y=217 waterline down to the local valley floor.
-    // Raised terrain naturally forms the banks; the pool remains finite.
-    if (groundY <= NOX_POOL_LEVEL) continue;
-    for (let y = NOX_POOL_LEVEL; y < groundY; y++) {
-      if (world[y]?.[x] === 36 || world[y]?.[x] === 37 || world[y]?.[x] === 0) world[y][x] = 38;
-    }
-    if (world[groundY]?.[x] === 0 || world[groundY]?.[x] === 38) world[groundY][x] = 37;
-  }
-  // Solid end caps keep generated pools enclosed instead of becoming loose
-  // red-water channels through the terrain.
-  for (const wallX of [cx-halfWidth-1,cx+halfWidth+1]) {
-    const wallGround = noxSurfaceAt(wallX);
-    for (let y = NOX_POOL_LEVEL; y <= wallGround; y++) if (world[y]?.[wallX] !== undefined) world[y][wallX] = 37;
+// Nox poison water starts across the full world width at Y=217.
+// Empty cells become water; each column then flows straight down through air.
+// Any existing solid tile blocks generation and stops that column's flow.
+const NOX_WATER_SOURCE_Y = 217;
+for (let x = 0; x < W; x++) {
+  if (world[NOX_WATER_SOURCE_Y]?.[x] !== 0) continue;
+  for (let y = NOX_WATER_SOURCE_Y; y < H - 1; y++) {
+    if (world[y]?.[x] !== 0) break;
+    world[y][x] = 38;
   }
 }
 
@@ -1802,7 +1791,7 @@ io.on("connection", socket => {
     if (
       !me ||
       !Number.isInteger(slot) ||
-      me.hotbar?.[slot]?.item !== "emerald_pick"
+      !["emerald_pick", "vesperite_pick", "chroma_pick"].includes(me.hotbar?.[slot]?.item)
     ) {
       return;
     }
