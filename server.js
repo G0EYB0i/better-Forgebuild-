@@ -12,7 +12,7 @@ const io = new Server(server, { pingInterval: 25000, pingTimeout: 20000 });
 app.use(express.json({ limit: "100kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
-const W = 1000, H = 300, TILE = 32; // five surface biomes plus Noxumbria
+const W = 1000, H = 500, TILE = 32; // five surface biomes plus deep Noxumbria caverns
 const TREE_REGROW_TIME = 60000;
 const BERRY_REGROW_TIME = 45000;
 
@@ -293,13 +293,40 @@ for (let cx = 34; cx < W - 20; cx += 70 + Math.floor(Math.random() * 52)) {
   }
 }
 
-// Nox poison water starts across the full world width at Y=217.
-// Empty cells become water; each column then flows straight down through air.
-// Any existing solid tile blocks generation and stops that column's flow.
+// Nox poison-water pools: the surface source row is Y=217. Only open
+// cells are filled; solid blocks are never replaced and stop downward flow.
 const NOX_WATER_SOURCE_Y = 217;
 for (let x = 0; x < W; x++) {
   if (world[NOX_WATER_SOURCE_Y]?.[x] !== 0) continue;
   for (let y = NOX_WATER_SOURCE_Y; y < H - 1; y++) {
+    if (world[y]?.[x] !== 0) break;
+    world[y][x] = 38;
+  }
+}
+
+// Add deep, naturally enclosed caverns centered on Y=416 so the second
+// underground poison-water source has actual empty space to fill. The
+// surrounding solid Nox stone remains intact and contains the pools.
+for (let cx = 28 + Math.floor(Math.random() * 24); cx < W - 24; cx += 105 + Math.floor(Math.random() * 95)) {
+  const rx = 15 + Math.floor(Math.random() * 17);
+  const ry = 6 + Math.floor(Math.random() * 6);
+  const cy = 416 + Math.floor(Math.random() * 3) - 1;
+  for (let y = cy - ry; y <= cy + ry; y++) {
+    for (let x = cx - rx; x <= cx + rx; x++) {
+      if (x < 1 || x >= W - 1 || y < 390 || y >= H - 2) continue;
+      const nx = (x - cx) / rx, ny = (y - cy) / ry;
+      if (nx * nx + ny * ny > 1) continue;
+      if (world[y]?.[x] === 37) world[y][x] = 0;
+    }
+  }
+}
+
+// A second underground source row at Y=416 fills only open cavern cells,
+// then descends through connected air until a solid block stops it.
+const DEEP_NOX_WATER_SOURCE_Y = 416;
+for (let x = 0; x < W; x++) {
+  if (world[DEEP_NOX_WATER_SOURCE_Y]?.[x] !== 0) continue;
+  for (let y = DEEP_NOX_WATER_SOURCE_Y; y < H - 1; y++) {
     if (world[y]?.[x] !== 0) break;
     world[y][x] = 38;
   }
@@ -2043,10 +2070,11 @@ io.on("connection", socket => {
     const moved = [];
     for (let y = H - 2; y >= 31; y--) {
       for (let x = 1; x < W - 1; x++) {
-        if (world[y][x] !== 17 || world[y + 1][x] !== 0) continue;
+        const waterTile = world[y][x];
+        if ((waterTile !== 17 && waterTile !== 38) || world[y + 1][x] !== 0) continue;
         world[y][x] = 0;
-        world[y + 1][x] = 17;
-        moved.push({ x, y, tile: 0 }, { x, y: y + 1, tile: 17 });
+        world[y + 1][x] = waterTile;
+        moved.push({ x, y, tile: 0 }, { x, y: y + 1, tile: waterTile });
       }
     }
     for (const update of moved) io.emit("tileUpdate", update);
