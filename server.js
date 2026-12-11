@@ -234,7 +234,7 @@ function noxSurfaceAt(x) {
   const ridge = Math.sin(x * 0.057) * 9;
   const jagged = Math.sin(x * 0.147) * 5;
   const peaks = Math.sin(x * 0.009 + 1.7) * 5;
-  return Math.max(209, 229 + Math.floor(broad + ridge + jagged + peaks));
+  return Math.max(184, 204 + Math.floor(broad + ridge + jagged + peaks));
 }
 
 function generateWorld() {
@@ -242,10 +242,10 @@ function generateWorld() {
     Array.from({ length: W }, (_, x) => {
       const surface = surfaceAt(x);
       const biome = biomeAt(x);
-      // Five Ultra Chromium rows (Y=174..178), then exactly 30 empty rows (179..208).
+      // Five Ultra Chromium rows (Y=139..143), then 40 empty rows (144..183).
       // The former unbreakable barrier row is now breakable Ultra Chromium.
-      if (y >= 179 && y < 209) return 0;
-      if (y >= 209) {
+      if (y >= 144 && y < 184) return 0;
+      if (y >= 184) {
         const noxSurface = noxSurfaceAt(x);
         if (y < noxSurface) return 0;
         // The entire exposed Noxumbria surface is Nox ground. Some columns
@@ -256,7 +256,7 @@ function generateWorld() {
       }
       if (y < surface) return 0;
       if (y === surface) return biome === "cold" ? 23 : biome === "warm" ? 24 : biome === "jungle" ? 26 : biome === "savanna" ? 27 : 1;
-      if (y >= 174 && y < 179) return 35;
+      if (y >= 139 && y < 144) return 35;
       if (y >= 179) return 5;
       const depth = y - surface;
       if (biome === "cold" && depth <= 2 && Math.random() < 0.62) return 2;
@@ -282,7 +282,7 @@ const world = generateWorld();
 
 // Larger Noxumbria caverns are carved into the hilly underground.
 for (let cx = 34; cx < W - 20; cx += 70 + Math.floor(Math.random() * 52)) {
-  const cy = 250 + Math.floor(Math.random() * 30);
+  const cy = 225 + Math.floor(Math.random() * 30);
   const rx = 13 + Math.floor(Math.random() * 12);
   const ry = 6 + Math.floor(Math.random() * 7);
   for (let y = cy - ry; y <= cy + ry; y++) {
@@ -293,9 +293,9 @@ for (let cx = 34; cx < W - 20; cx += 70 + Math.floor(Math.random() * 52)) {
   }
 }
 
-// Nox poison-water pools: the surface source row is Y=217. Only open
+// Nox poison-water pools: the surface source row is Y=192. Only open
 // cells are filled; solid blocks are never replaced and stop downward flow.
-const NOX_WATER_SOURCE_Y = 217;
+const NOX_WATER_SOURCE_Y = 192;
 for (let x = 0; x < W; x++) {
   if (world[NOX_WATER_SOURCE_Y]?.[x] !== 0) continue;
   for (let y = NOX_WATER_SOURCE_Y; y < H - 1; y++) {
@@ -304,16 +304,16 @@ for (let x = 0; x < W; x++) {
   }
 }
 
-// Add deep, naturally enclosed caverns centered on Y=416 so the second
+// Add deep, naturally enclosed caverns centered on Y=391 so the second
 // underground poison-water source has actual empty space to fill. The
 // surrounding solid Nox stone remains intact and contains the pools.
 for (let cx = 28 + Math.floor(Math.random() * 24); cx < W - 24; cx += 105 + Math.floor(Math.random() * 95)) {
   const rx = 15 + Math.floor(Math.random() * 17);
   const ry = 6 + Math.floor(Math.random() * 6);
-  const cy = 416 + Math.floor(Math.random() * 3) - 1;
+  const cy = 391 + Math.floor(Math.random() * 3) - 1;
   for (let y = cy - ry; y <= cy + ry; y++) {
     for (let x = cx - rx; x <= cx + rx; x++) {
-      if (x < 1 || x >= W - 1 || y < 390 || y >= H - 2) continue;
+      if (x < 1 || x >= W - 1 || y < 365 || y >= H - 2) continue;
       const nx = (x - cx) / rx, ny = (y - cy) / ry;
       if (nx * nx + ny * ny > 1) continue;
       if (world[y]?.[x] === 37) world[y][x] = 0;
@@ -321,9 +321,9 @@ for (let cx = 28 + Math.floor(Math.random() * 24); cx < W - 24; cx += 105 + Math
   }
 }
 
-// A second underground source row at Y=416 fills only open cavern cells,
+// A second underground source row at Y=391 fills only open cavern cells,
 // then descends through connected air until a solid block stops it.
-const DEEP_NOX_WATER_SOURCE_Y = 416;
+const DEEP_NOX_WATER_SOURCE_Y = 391;
 for (let x = 0; x < W; x++) {
   if (world[DEEP_NOX_WATER_SOURCE_Y]?.[x] !== 0) continue;
   for (let y = DEEP_NOX_WATER_SOURCE_Y; y < H - 1; y++) {
@@ -360,7 +360,7 @@ function carveCaveCircle(cx, cy, radius) {
   const r = Math.max(1, radius);
   for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) {
     for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
-      if (x <= 1 || x >= W - 2 || y <= 35 || y >= 174) continue;
+      if (x <= 1 || x >= W - 2 || y <= 35 || y >= 139) continue;
       if (Math.hypot(x - cx, y - cy) > r) continue;
       const tile = world[y]?.[x];
       if ([1,2,3,19,23,24,26,27].includes(tile)) world[y][x] = 0;
@@ -2391,7 +2391,7 @@ io.on("connection", socket => {
   // lethal without a complete Chrōma set; red poison water damages everyone.
   socket.on("noxumbria:hazard", () => {
     const me = players[socket.id];
-    if (!me || me.y < 209 * TILE) return;
+    if (!me || me.y < 184 * TILE) return;
     if (!me.noxumbriaDiscovered) {
       me.noxumbriaDiscovered = true;
       const account = accounts[socket.accountKey];
