@@ -97,6 +97,8 @@ h2,h3{margin:4px 0 10px}
 .inv-layout{grid-template-columns:1fr}
 .inv-side{display:grid;grid-template-columns:1fr 1fr}
 #inventory{width:96vw}
+#hotbar{gap:3px}
+#hotbar .slot{width:clamp(28px,8.5vw,42px);height:clamp(28px,8.5vw,42px);font-size:clamp(15px,4vw,20px)}
 }
 </style>
 </head>
@@ -204,7 +206,7 @@ h2,h3{margin:4px 0 10px}
 </div>
 
 <div id="help" class="panel muted">
-A/D or arrows: move · W in water: swim up · Space: jump · Left click: mine/use · Right click: place · E: inventory · C: craft · T: world chat · Click with grappling hook: grapple · Shift: glide · 1–8: hotbar
+A/D or arrows: move · W in water: swim up · Space: jump · Left click: mine/use · Right click: place · E: inventory · C: craft · T: world chat · Click with grappling hook: grapple · Shift: glide · 1–9: hotbar
 </div>
 
 <div id="hotbar"></div>
@@ -263,7 +265,7 @@ const pendingBerryHarvests=new Set();
 let nextRequestId=1;
 
 let inventorySlots=Array.from({length:27},()=>null);
-let hotbar=Array(8).fill(null);
+let hotbar=Array(9).fill(null);
 let craftSlots=Array(4).fill(null);
 let tableCraftSlots=Array(9).fill(null);
 
@@ -1177,7 +1179,7 @@ if(!me){notify("Player data was not received");return;}
 isAdmin=!!(d.isAdmin||me.isAdmin);
 accountState=d.savedState||accountState||{};
 if(Array.isArray(accountState.inventorySlots))inventorySlots=Array.from({length:27},(_,i)=>accountState.inventorySlots[i]||null);
-if(Array.isArray(accountState.hotbar))hotbar=Array.from({length:8},(_,i)=>accountState.hotbar[i]||null);
+if(Array.isArray(accountState.hotbar))hotbar=Array.from({length:9},(_,i)=>accountState.hotbar[i]||null);
 if(Array.isArray(accountState.craftSlots))craftSlots=Array.from({length:4},(_,i)=>accountState.craftSlots[i]||null);
 if(Array.isArray(accountState.tableCraftSlots))tableCraftSlots=Array.from({length:9},(_,i)=>accountState.tableCraftSlots[i]||null);
 if(accountState.heldStack&&typeof accountState.heldStack.item==="string")heldStack=makeStack(accountState.heldStack.item,accountState.heldStack.count);
@@ -1204,7 +1206,7 @@ socket.on("dropPhysics",list=>{if(Array.isArray(list))drops=list;});
 socket.on("attackResult",result=>{
   if(result?.hit){notify(result.weapon==="thunder_hammer"?"Thunder shockwave hit!":result.weapon==="mace"?`Mace hit! ${result.damage} damage`:"Hit!");const f=document.querySelector("#damageFlash");f.style.opacity=".32";setTimeout(()=>f.style.opacity="0",100);}
 });
-socket.on("combat:abilityResult",r=>{if(Array.isArray(r?.hotbar))hotbar=Array.from({length:8},(_,i)=>r.hotbar[i]||null);if(me&&Number.isFinite(r?.vx))me.vx=r.vx;if(me&&Number.isFinite(r?.vy)){me.vy=r.vy;me.onGround=false;}if(r?.kind==="lunge")lungeUntil=performance.now()+(Number(r.lungeMs)||285);if(r?.kind==="invisible")notify("Sky Potion: invisible for 8 seconds.");else if(r?.kind==="wind")notify("Wind Totem launches you upward!");else if(r?.kind==="lunge")notify("Sky Gauntlet: 8-block lunge!");renderUI();saveAccountState();});
+socket.on("combat:abilityResult",r=>{if(Array.isArray(r?.hotbar))hotbar=Array.from({length:9},(_,i)=>r.hotbar[i]||null);if(me&&Number.isFinite(r?.vx))me.vx=r.vx;if(me&&Number.isFinite(r?.vy)){me.vy=r.vy;me.onGround=false;}if(r?.kind==="lunge")lungeUntil=performance.now()+(Number(r.lungeMs)||285);if(r?.kind==="invisible")notify("Sky Potion: invisible for 8 seconds.");else if(r?.kind==="wind")notify("Wind Totem launches you upward!");else if(r?.kind==="lunge")notify("Sky Gauntlet: 8-block lunge!");renderUI();saveAccountState();});
 socket.on("combat:rebound",r=>{if(me&&r){me.vx=r.vx;me.vy=r.vy;me.onGround=false;}});
 socket.on("playerMove",p=>{
 if(!p||p.id===myId)return;
@@ -1336,7 +1338,7 @@ socket.on("admin:result",result=>notify(result?.message||"Admin command processe
 socket.on("admin:inventory",data=>{
   if(!data)return;
   if(Array.isArray(data.inventorySlots))inventorySlots=Array.from({length:27},(_,i)=>data.inventorySlots[i]||null);
-  if(Array.isArray(data.hotbar))hotbar=Array.from({length:8},(_,i)=>data.hotbar[i]||null);
+  if(Array.isArray(data.hotbar))hotbar=Array.from({length:9},(_,i)=>data.hotbar[i]||null);
   renderUI();
   saveAccountState();
 });
@@ -1356,7 +1358,7 @@ socket.on("server:notice",message=>notify(String(message||"Server notice")));
 socket.on("player:death",d=>{
  if(!me||!d)return;
  inventorySlots=Array.from({length:27},(_,i)=>d.inventorySlots?.[i]||null);
- hotbar=Array.from({length:8},(_,i)=>d.hotbar?.[i]||null);
+ hotbar=Array.from({length:9},(_,i)=>d.hotbar?.[i]||null);
  if(d.gear)gear={...gear,...d.gear};
  if(Array.isArray(d.craftSlots))craftSlots=Array.from({length:4},(_,i)=>d.craftSlots[i]||null);
  if(Array.isArray(d.tableCraftSlots))tableCraftSlots=Array.from({length:9},(_,i)=>d.tableCraftSlots[i]||null);
@@ -1381,7 +1383,7 @@ if(k==="escape"&&chatOpen){closeChat();return;}
 if(k==="e"&&!e.repeat)toggle("inv");
 if(k==="c"&&!e.repeat)toggle("craft");
 if(k==="m"&&!e.repeat)showMap=!showMap;
-if("12345678".includes(k)){selected=Number(k)-1;renderUI();}
+if("123456789".includes(k)){selected=Number(k)-1;renderUI();}
 
 if(k==="q"&&!e.repeat)dropHeldItem();
 });
