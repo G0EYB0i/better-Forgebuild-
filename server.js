@@ -1993,10 +1993,11 @@ io.on("connection", socket => {
       io.emit("playerMove", me);
       socket.emit("combat:abilityResult", {kind:"wind",hotbar:me.hotbar,vx:me.vx,vy:me.vy});
     } else if (held === "sky_gauntlet") {
-      if (now - (me.lastGauntletAt || 0) < 1000) return;
+      if (now - (me.lastGauntletAt || 0) < 3000) return;
       me.lastGauntletAt = now;
       const facing = Number(payload.facing) < 0 ? -1 : 1;
-      me.vx = facing * 1050; me.vy = Math.min(Number(me.vy)||0, -55); me.onGround = false;
+      // Hold the burst velocity briefly so normal ground friction does not cancel the lunge.
+      me.vx = facing * 900; me.vy = Math.min(Number(me.vy)||0, -55); me.onGround = false;
       const ox=me.x+12, oy=me.y+15;
       for (const target of Object.values(players)) {
         if (!target || target.id===socket.id) continue;
@@ -2017,7 +2018,7 @@ io.on("connection", socket => {
           }
         }
       }
-      socket.emit("combat:abilityResult",{kind:"lunge",vx:me.vx,vy:me.vy,hotbar:me.hotbar});
+      socket.emit("combat:abilityResult",{kind:"lunge",vx:me.vx,vy:me.vy,lungeMs:285,hotbar:me.hotbar});
     }
   });
 
