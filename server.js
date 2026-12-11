@@ -12,7 +12,7 @@ const io = new Server(server, { pingInterval: 25000, pingTimeout: 20000 });
 app.use(express.json({ limit: "100kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
-const W = 1000, H = 240, TILE = 32; // five surface biomes plus Noxumbria
+const W = 1000, H = 300, TILE = 32; // five surface biomes plus Noxumbria
 const TREE_REGROW_TIME = 60000;
 const BERRY_REGROW_TIME = 45000;
 
@@ -233,14 +233,14 @@ function generateWorld() {
     Array.from({ length: W }, (_, x) => {
       const surface = surfaceAt(x);
       const biome = biomeAt(x);
-      if (y >= 180 && y < 184) return 0;
-      if (y === 184) {
+      if (y >= 230 && y < 234) return 0;
+      if (y === 234) {
         const pool = Math.sin(x * 0.071) + Math.sin(x * 0.019) > 1.65;
         if (pool) return 38;
         if (Math.random() < 0.055) return 39;
         return 36;
       }
-      if (y > 184) {
+      if (y > 234) {
         if (Math.random() < 0.035) return 38;
         if (Math.random() < 0.075) return 39;
         return 37;
@@ -273,12 +273,12 @@ const world = generateWorld();
 
 // Noxumbria contains sealed purple-rock caverns with occasional red poison pools.
 for (let cx = 34; cx < W - 20; cx += 58 + Math.floor(Math.random() * 42)) {
-  const cy = 197 + Math.floor(Math.random() * 34);
+  const cy = 247 + Math.floor(Math.random() * 34);
   const rx = 9 + Math.floor(Math.random() * 9);
   const ry = 4 + Math.floor(Math.random() * 5);
   for (let y = cy - ry; y <= cy + ry; y++) {
     for (let x = cx - rx; x <= cx + rx; x++) {
-      if (y < 190 || y >= H - 2 || Math.hypot((x - cx) / rx, (y - cy) / ry) > 1) continue;
+      if (y < 240 || y >= H - 2 || Math.hypot((x - cx) / rx, (y - cy) / ry) > 1) continue;
       if ([37, 39].includes(world[y]?.[x])) world[y][x] = 0;
     }
   }
@@ -880,8 +880,8 @@ generateTrees();
 // Noxumbria trees grow on its blue ground and yield heat-resistant wood.
 for (let x = 5; x < W - 5; x += 12 + Math.floor(Math.random() * 15)) {
   if (Math.random() > 0.72) continue;
-  if (world[184]?.[x] !== 36) continue;
-  const tree = createTree(x, 184, 3);
+  if (world[234]?.[x] !== 36) continue;
+  const tree = createTree(x, 234, 3);
   tree.type = Math.random() < 0.5 ? "nox_red" : "nox_blue";
   tree.woodItem = "fire_res_wood";
   trees.push(tree);
@@ -1309,7 +1309,7 @@ io.on("connection", socket => {
     const command = (args.shift() || "").toLowerCase();
 
     if (command === "help") {
-      tell("Admin commands: /give <item> [amount], /craft or /craftall, /fly, /noclip, /ores, /day, /night, /tp <player|x y>, /tphere <player>, /tpspawn, /kick <username>, /ban <username>, /unban <username>");
+      tell("Admin commands: /give <item> [amount], /give list, /give all, /craft or /craftall, /fly, /noclip, /ores, /day, /night, /tp <player|x y>, /tphere <player>, /tpspawn, /kick <username>, /ban <username>, /unban <username>");
       return;
     }
 
@@ -1383,6 +1383,40 @@ io.on("connection", socket => {
     }
 
     if (command === "give") {
+      // /give list displays every registered item/material that /give accepts.
+      if (String(args[0] || "").toLowerCase() === "list") {
+        const ids = [...ITEM_IDS].sort();
+        const lines = [];
+        let line = "Give items (" + ids.length + "): ";
+        for (const id of ids) {
+          const piece = (line.endsWith(": ") ? "" : ", ") + id;
+          if ((line + piece).length > 230) {
+            lines.push(line);
+            line = id;
+          } else {
+            line += piece;
+          }
+        }
+        if (line) lines.push(line);
+        for (const part of lines) tell(part);
+        return;
+      }
+
+      // /give all grants one of every registered item/material.
+      if (String(args[0] || "").toLowerCase() === "all") {
+        let granted = 0;
+        for (const id of ITEM_IDS) {
+          if (id === "ruby_chest" && String(me.username || "").toLowerCase() !== "ant_king") continue;
+          addItemToInventory(me, id, 1);
+          granted++;
+        }
+        savePlayerInventory(me, socket.accountKey);
+        socket.emit("admin:inventory", { inventorySlots: me.inventorySlots, hotbar: me.hotbar });
+        socket.emit("admin:result", { ok: true, message: "Granted one of each of " + granted + " available items/materials." });
+        tell("Granted one of each of " + granted + " available items/materials. Extra items may have dropped if your inventory was full.");
+        return;
+      }
+
       // Accept either /give iron_ore 12 or /give iron ore 12.
       let amount = 1;
       if (args.length > 1 && /^\d+$/.test(String(args[args.length - 1]))) {
@@ -2276,7 +2310,7 @@ io.on("connection", socket => {
   // lethal without a complete Chrōma set; red poison water damages everyone.
   socket.on("noxumbria:hazard", () => {
     const me = players[socket.id];
-    if (!me || me.y < 180 * TILE) return;
+    if (!me || me.y < 230 * TILE) return;
     if (!me.noxumbriaDiscovered) {
       me.noxumbriaDiscovered = true;
       const account = accounts[socket.accountKey];
