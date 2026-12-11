@@ -204,7 +204,7 @@ h2,h3{margin:4px 0 10px}
 </div>
 
 <div id="help" class="panel muted">
-A/D or arrows: move · W in water: swim up · Space: jump · Left click: mine/use · Right click: place · E: inventory · C: craft · T: world chat · G: grapple · Shift: glide · 1–8: hotbar
+A/D or arrows: move · W in water: swim up · Space: jump · Left click: mine/use · Right click: place · E: inventory · C: craft · T: world chat · Click with grappling hook: grapple · Shift: glide · 1–8: hotbar
 </div>
 
 <div id="hotbar"></div>
@@ -366,6 +366,13 @@ notify.timer=setTimeout(()=>n.style.opacity=0,2200);
 function itemName(id){return items[id]?.[1]||id}
 function itemPalette(id){
  const v=String(id||"");
+ if(v==="hollow_core")return ["#30104f","#8b35d6","#e45cff","#fff0ff"];
+ if(v==="mace")return ["#39214f","#9b54d9","#f1b8ff","#fff1a8"];
+ if(v==="thunder_hammer")return ["#173a78","#287fe8","#8cecff","#fff7a8"];
+ if(v==="sky_gauntlet")return ["#4a185e","#c23ce8","#ff8bd8","#fff2ff"];
+ if(v==="sky_potion")return ["#174b85","#22bde8","#9bfff5","#ffffff"];
+ if(v==="wind_totem")return ["#145c70","#18c8b5","#8bfff0","#fff18a"];
+ if(v==="shield")return ["#55300e","#e28b20","#ffe36b","#fff9d6"];
  if(v==="crystal")return ["#4b2b9a","#32c9e7","#e6fbff","#ff9de5"];
  if(v==="bucket"||v==="water_bucket")return ["#34495e","#8ea9c1","#dbeaf4","#63c9f0"];
  if(/diamond/.test(v))return ["#173c55","#4bd8e8","#bafaff","#e9ffff"];
@@ -1342,7 +1349,7 @@ if(k==="e"&&!e.repeat)toggle("inv");
 if(k==="c"&&!e.repeat)toggle("craft");
 if(k==="m"&&!e.repeat)showMap=!showMap;
 if("12345678".includes(k)){selected=Number(k)-1;renderUI();}
-if(k==="g"&&!e.repeat)useGrapple();
+
 if(k==="q"&&!e.repeat)dropHeldItem();
 });
 addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
@@ -1374,6 +1381,7 @@ canvas.addEventListener("mousedown",e=>{
 if(!me)return;
 if(e.button===0){
   if(tryWindTotem())return;
+  if(hotbar[selected]?.item==="grappling_hook"){useGrapple();return;}
   const wx=mouse.x+camera.x,wy=mouse.y+camera.y;
   const animal=animals.find(a=>Math.hypot((a.x+12)-wx,(a.y+12)-wy)<34&&Math.hypot((a.x+12)-(me.x+12),(a.y+12)-(me.y+15))<105);
   const weapon=["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword","mace","thunder_hammer","sky_gauntlet"].includes(hotbar[selected]?.item);
@@ -1670,7 +1678,7 @@ requestPlacement("structure",{kind:item,x:t.x,y:t.y},item);
 return;
 }
 
-const map={dirt:2,stone:3,grass:1,wall:6,platform:7,wood:8,plank:9,obsidian:15,dark_stone:19,
+const map={dirt:2,stone:3,grass:1,wall:6,platform:7,wood:8,plank:9,obsidian:15,dark_stone:19,hollow_core:28,
   copper_ore:4,coal:10,iron_ore:11,gold_ore:12,diamond:13,emerald:14,
   copper_ingot:20,iron_ingot:21,gold_ingot:22,snow:23,sand:24,ice:25,jungle_grass:26,dead_grass:27};
 const tile=map[item];
