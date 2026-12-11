@@ -14,6 +14,13 @@ body{margin:0;background:#101827;color:#e8f0ff;font:14px system-ui;overflow:hidd
 .panel{position:fixed;background:#111b2df2;border:1px solid #52647e;border-radius:10px;padding:10px;box-shadow:0 8px 28px #0006}
 #top{top:12px;left:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #stats{top:12px;right:12px;min-width:190px}
+#worldClock{position:fixed;top:12px;left:50%;transform:translateX(-50%);width:min(250px,34vw);min-width:190px;background:#111b2df2;border:1px solid #52647e;border-radius:10px;padding:7px 11px;z-index:2;box-shadow:0 8px 28px #0006;pointer-events:none}
+#worldClockTop{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.04em}
+#worldClockTime{font-variant-numeric:tabular-nums;color:#dce8f7;font-weight:600}
+#worldClockTrack{height:8px;background:#080f1b;border:1px solid #52647e;border-radius:8px;overflow:hidden;margin-top:6px}
+#worldClockFill{height:100%;width:0%;background:linear-gradient(90deg,#f6c65b,#ffe9a3);border-radius:8px;transition:width .2s linear}
+#worldClock.night #worldClockFill{background:linear-gradient(90deg,#344b86,#9baee9)}
+#worldClock.night #worldClockPhase{color:#b9c9ff}
 #inventory{left:50%;top:50%;transform:translate(-50%,-50%);width:min(690px,96vw);max-height:90vh;overflow:auto;display:none;z-index:3}
 #craft{left:12px;top:115px;width:min(430px,94vw);display:none;max-height:78vh;overflow:auto;z-index:3}
 #tableCraft{left:50%;top:50%;transform:translate(-50%,-50%);width:min(820px,96vw);max-height:90vh;overflow:auto;display:none;z-index:4}
@@ -89,6 +96,7 @@ h2,h3{margin:4px 0 10px}
 #chatHint{font-size:11px;color:#a9bbd3;margin-top:4px}
 .admin-name{color:#ffd76a;font-weight:700}
 @media(max-width:650px){
+#worldClock{top:68px;width:min(230px,58vw);min-width:170px}
 .table-workspace{grid-template-columns:1fr}
 #tableCraft{width:96vw}
 .table-inventory .inv-slot{font-size:16px}
@@ -141,6 +149,11 @@ h2,h3{margin:4px 0 10px}
 <button id="invBtn">Inventory [E]</button>
 <button id="craftBtn">Crafting [C]</button>
 <button id="mapBtn">Map [M]</button>
+</div>
+
+<div id="worldClock" aria-label="Day and night cycle">
+  <div id="worldClockTop"><span id="worldClockPhase">☀ DAY</span><span id="worldClockTime">15:00</span></div>
+  <div id="worldClockTrack"><div id="worldClockFill"></div></div>
 </div>
 
 <div id="stats" class="panel">
@@ -1955,8 +1968,31 @@ function drawStructure(kind,px,py){
   ctx.restore();
 }
 
+let lastWorldClockUiUpdate=0;
+function updateWorldClockUI(now=Date.now()){
+  if(now-lastWorldClockUiUpdate<200)return;
+  lastWorldClockUiUpdate=now;
+  const clock=document.querySelector("#worldClock");
+  const phaseLabel=document.querySelector("#worldClockPhase");
+  const timeLabel=document.querySelector("#worldClockTime");
+  const fill=document.querySelector("#worldClockFill");
+  if(!clock||!phaseLabel||!timeLabel||!fill)return;
+  const isNight=worldPhase==="night";
+  const duration=15*60*1000;
+  const remaining=Math.max(0,Math.min(duration,(worldPhaseEndsAt||now+duration)-now));
+  const elapsed=duration-remaining;
+  const totalSeconds=Math.ceil(remaining/1000);
+  const minutes=String(Math.floor(totalSeconds/60)).padStart(2,"0");
+  const seconds=String(totalSeconds%60).padStart(2,"0");
+  clock.classList.toggle("night",isNight);
+  phaseLabel.textContent=isNight?"☾ NIGHT":"☀ DAY";
+  timeLabel.textContent=`${minutes}:${seconds}`;
+  fill.style.width=`${Math.max(0,Math.min(100,elapsed/duration*100))}%`;
+}
+
 function draw(){
 const w=innerWidth,h=innerHeight;
+updateWorldClockUI();
 if(!me){requestAnimationFrame(draw);return;}
 
 const targetCameraX=Math.max(0,Math.min(W*TILE-w,me.x-w/2));
