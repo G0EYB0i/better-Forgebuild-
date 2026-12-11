@@ -1723,7 +1723,7 @@ io.on("connection", socket => {
     if (
       !validTile(x, y) ||
       ![0, 16, 17].includes(world[y][x]) ||
-      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27].includes(tile) ||
+      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].includes(tile) ||
       structures[`${x},${y}`]
     ) {
       return reply(
@@ -1985,14 +1985,12 @@ io.on("connection", socket => {
     const held = me.hotbar?.[slot]?.item;
     const now = Date.now();
     if (held === "sky_potion") {
-      me.hotbar[slot].count--; if (me.hotbar[slot].count <= 0) me.hotbar[slot] = null;
       me.invisibleUntil = Date.now() + 8000;
-      io.emit("playerMove", me); socket.emit("hotbar:sync", me.hotbar);
+      io.emit("playerMove", me);
       socket.emit("combat:abilityResult", {kind:"invisible",until:me.invisibleUntil,hotbar:me.hotbar});
     } else if (held === "wind_totem") {
-      me.hotbar[slot].count--; if (me.hotbar[slot].count <= 0) me.hotbar[slot] = null;
       me.vy = -760; me.vx += (me.facing || 1) * 90; me.onGround = false;
-      io.emit("playerMove", me); socket.emit("hotbar:sync", me.hotbar);
+      io.emit("playerMove", me);
       socket.emit("combat:abilityResult", {kind:"wind",hotbar:me.hotbar,vx:me.vx,vy:me.vy});
     } else if (held === "sky_gauntlet") {
       if (now - (me.lastGauntletAt || 0) < 1000) return;
