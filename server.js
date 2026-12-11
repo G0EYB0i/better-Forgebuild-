@@ -12,7 +12,7 @@ const io = new Server(server, { pingInterval: 25000, pingTimeout: 20000 });
 app.use(express.json({ limit: "100kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
-const W = 1000, H = 500, TILE = 32; // five surface biomes plus deep Noxumbria caverns
+const W = 1000, H = 300, TILE = 32; // five surface biomes plus Noxumbria
 const TREE_REGROW_TIME = 60000;
 const BERRY_REGROW_TIME = 45000;
 
@@ -234,7 +234,7 @@ function noxSurfaceAt(x) {
   const ridge = Math.sin(x * 0.057) * 9;
   const jagged = Math.sin(x * 0.147) * 5;
   const peaks = Math.sin(x * 0.009 + 1.7) * 5;
-  return Math.max(184, 204 + Math.floor(broad + ridge + jagged + peaks));
+  return Math.max(209, 229 + Math.floor(broad + ridge + jagged + peaks));
 }
 
 function generateWorld() {
@@ -242,10 +242,10 @@ function generateWorld() {
     Array.from({ length: W }, (_, x) => {
       const surface = surfaceAt(x);
       const biome = biomeAt(x);
-      // Preserve the full overworld depth. Ultra Chromium remains at Y=174..178,
-      // followed by a short five-block transition gap before Noxumbria.
-      if (y >= 179 && y < 184) return 0;
-      if (y >= 184) {
+      // Five Ultra Chromium rows (Y=174..178), then exactly 30 empty rows (179..208).
+      // The former unbreakable barrier row is now breakable Ultra Chromium.
+      if (y >= 179 && y < 209) return 0;
+      if (y >= 209) {
         const noxSurface = noxSurfaceAt(x);
         if (y < noxSurface) return 0;
         // The entire exposed Noxumbria surface is Nox ground. Some columns
@@ -282,7 +282,7 @@ const world = generateWorld();
 
 // Larger Noxumbria caverns are carved into the hilly underground.
 for (let cx = 34; cx < W - 20; cx += 70 + Math.floor(Math.random() * 52)) {
-  const cy = 225 + Math.floor(Math.random() * 30);
+  const cy = 250 + Math.floor(Math.random() * 30);
   const rx = 13 + Math.floor(Math.random() * 12);
   const ry = 6 + Math.floor(Math.random() * 7);
   for (let y = cy - ry; y <= cy + ry; y++) {
@@ -293,40 +293,13 @@ for (let cx = 34; cx < W - 20; cx += 70 + Math.floor(Math.random() * 52)) {
   }
 }
 
-// Nox poison-water pools: the surface source row is Y=192. Only open
-// cells are filled; solid blocks are never replaced and stop downward flow.
-const NOX_WATER_SOURCE_Y = 192;
+// Nox poison water starts across the full world width at Y=217.
+// Empty cells become water; each column then flows straight down through air.
+// Any existing solid tile blocks generation and stops that column's flow.
+const NOX_WATER_SOURCE_Y = 217;
 for (let x = 0; x < W; x++) {
   if (world[NOX_WATER_SOURCE_Y]?.[x] !== 0) continue;
   for (let y = NOX_WATER_SOURCE_Y; y < H - 1; y++) {
-    if (world[y]?.[x] !== 0) break;
-    world[y][x] = 38;
-  }
-}
-
-// Add deep, naturally enclosed caverns centered on Y=391 so the second
-// underground poison-water source has actual empty space to fill. The
-// surrounding solid Nox stone remains intact and contains the pools.
-for (let cx = 28 + Math.floor(Math.random() * 24); cx < W - 24; cx += 105 + Math.floor(Math.random() * 95)) {
-  const rx = 15 + Math.floor(Math.random() * 17);
-  const ry = 6 + Math.floor(Math.random() * 6);
-  const cy = 391 + Math.floor(Math.random() * 3) - 1;
-  for (let y = cy - ry; y <= cy + ry; y++) {
-    for (let x = cx - rx; x <= cx + rx; x++) {
-      if (x < 1 || x >= W - 1 || y < 365 || y >= H - 2) continue;
-      const nx = (x - cx) / rx, ny = (y - cy) / ry;
-      if (nx * nx + ny * ny > 1) continue;
-      if (world[y]?.[x] === 37) world[y][x] = 0;
-    }
-  }
-}
-
-// A second underground source row at Y=391 fills only open cavern cells,
-// then descends through connected air until a solid block stops it.
-const DEEP_NOX_WATER_SOURCE_Y = 391;
-for (let x = 0; x < W; x++) {
-  if (world[DEEP_NOX_WATER_SOURCE_Y]?.[x] !== 0) continue;
-  for (let y = DEEP_NOX_WATER_SOURCE_Y; y < H - 1; y++) {
     if (world[y]?.[x] !== 0) break;
     world[y][x] = 38;
   }
@@ -2070,11 +2043,10 @@ io.on("connection", socket => {
     const moved = [];
     for (let y = H - 2; y >= 31; y--) {
       for (let x = 1; x < W - 1; x++) {
-        const waterTile = world[y][x];
-        if ((waterTile !== 17 && waterTile !== 38) || world[y + 1][x] !== 0) continue;
+        if (world[y][x] !== 17 || world[y + 1][x] !== 0) continue;
         world[y][x] = 0;
-        world[y + 1][x] = waterTile;
-        moved.push({ x, y, tile: 0 }, { x, y: y + 1, tile: waterTile });
+        world[y + 1][x] = 17;
+        moved.push({ x, y, tile: 0 }, { x, y: y + 1, tile: 17 });
       }
     }
     for (const update of moved) io.emit("tileUpdate", update);
@@ -2391,7 +2363,7 @@ io.on("connection", socket => {
   // lethal without a complete Chrōma set; red poison water damages everyone.
   socket.on("noxumbria:hazard", () => {
     const me = players[socket.id];
-    if (!me || me.y < 184 * TILE) return;
+    if (!me || me.y < 209 * TILE) return;
     if (!me.noxumbriaDiscovered) {
       me.noxumbriaDiscovered = true;
       const account = accounts[socket.accountKey];
