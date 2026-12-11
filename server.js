@@ -2006,7 +2006,7 @@ io.on("connection", socket => {
   // Each equipped armor piece contributes damage resistance. Higher tiers
   // protect more, and the total armor contribution is capped at 60%.
   function playerDamageReduction(target) {
-    const tierReduction = { wood: 0.05, iron: 0.09, gold: 0.11, diamond: 0.14, emerald: 0.16 };
+    const tierReduction = { wood: 0.05, iron: 0.09, gold: 0.11, diamond: 0.14, emerald: 0.16, ruby: 0.20 };
     let armorReduction = 0;
     for (const slot of ["helmet", "chest", "legs", "boots"]) {
       const item = target.gear?.[slot];
