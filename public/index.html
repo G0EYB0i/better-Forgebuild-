@@ -2092,8 +2092,8 @@ ctx.clearRect(0,0,w,h);
   else if(biome<4){sky.addColorStop(0,"#4b9b69");sky.addColorStop(1,"#b6d58b");}
   else{sky.addColorStop(0,"#d6a85f");sky.addColorStop(1,"#f1d89a");}
   ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
-  // The red Nox sky begins just below the relocated Ultra Chromium barrier.
-  if(me&&me.y>=144*TILE){
+  // The red Nox sky begins at the Noxumbria boundary, below the restored overworld.
+  if(me&&me.y>=184*TILE){
     const noxSky=ctx.createLinearGradient(0,0,0,h);
     noxSky.addColorStop(0,"#8f071d");noxSky.addColorStop(0.55,"#d71935");noxSky.addColorStop(1,"#f0444b");
     ctx.fillStyle=noxSky;ctx.fillRect(0,0,w,h);
