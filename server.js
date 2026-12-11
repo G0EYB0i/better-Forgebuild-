@@ -245,12 +245,13 @@ function generateWorld() {
         if (depth <= 7 && Math.random() < 0.68) return 24;
         if (depth <= 11 && Math.random() < 0.42) return 2;
       }
-      const dirtChance = Math.max(0.045, 0.92 - depth * 0.027);
-      if (Math.random() < dirtChance) return 2;
       if (y >= 116) {
-        const darkStoneChance = Math.min(0.94, 0.42 + (y - 116) * 0.032);
+        const darkStoneChance = Math.min(0.98, 0.72 + (y - 116) * 0.025);
         if (Math.random() < darkStoneChance) return 19;
+        return 3;
       }
+      const dirtChance = Math.max(0.035, 0.88 - depth * 0.031);
+      if (Math.random() < dirtChance) return 2;
       return 3;
     })
   );
@@ -270,7 +271,7 @@ function carveCaveCircle(cx, cy, radius) {
       if (x <= 1 || x >= W - 2 || y <= 35 || y >= 174) continue;
       if (Math.hypot(x - cx, y - cy) > r) continue;
       const tile = world[y]?.[x];
-      if (tile === 2 || tile === 3 || tile === 19) world[y][x] = 0;
+      if ([1,2,3,19,23,24,26,27].includes(tile)) world[y][x] = 0;
     }
   }
 }
@@ -305,44 +306,55 @@ function generateCaveSystems() {
   for (let biomeIndex = 0; biomeIndex < 5; biomeIndex++) {
     const left = Math.floor(biomeIndex * biomeWidth) + 5;
     const right = Math.floor((biomeIndex + 1) * biomeWidth) - 6;
-
-    // Three long, winding cave routes at different underground depths.
     const mainYs = [58, 94, 137].map(base => base + Math.floor(Math.random() * 15) - 7);
-    const routes = mainYs.map(baseY => {
-      const startY = Math.max(46, Math.min(160, baseY));
-      return carveCaveTunnel(left, right, startY, 1);
-    });
+    const routes = mainYs.map(base => carveCaveTunnel(left, right, Math.max(46, Math.min(160, base)), 1));
 
-    // Carve vertical connectors at several points so the three main
-    // winding routes are physically joined into one cave network.
-    for (const routePair of [[0, 1], [1, 2]]) {
-      for (let link = 0; link < 5; link++) {
-        const x = left + 12 + Math.floor(Math.random() * Math.max(1, right - left - 24));
-        const offset = x - left;
-        const fromY = routes[routePair[0]][offset];
-        const toY = routes[routePair[1]][offset];
-        if (!Number.isFinite(fromY) || !Number.isFinite(toY)) continue;
-        const stepY = fromY <= toY ? 1 : -1;
-        for (let y = fromY; stepY > 0 ? y <= toY : y >= toY; y += stepY) {
-          carveCaveCircle(x, y, 1);
+    // Replace perfectly vertical shafts with short, crooked diagonal passages.
+    for (const pair of [[0, 1], [1, 2]]) {
+      for (let link = 0; link < 7; link++) {
+        const x0 = left + 12 + Math.floor(Math.random() * Math.max(1, right - left - 24));
+        const y0 = routes[pair[0]][x0-left];
+        const y1 = routes[pair[1]][x0-left];
+        if (!Number.isFinite(y0) || !Number.isFinite(y1)) continue;
+        const span = 7 + Math.floor(Math.random()*8);
+        const sign = Math.random()<0.5 ? -1 : 1;
+        for(let n=0;n<=span;n++){
+          const t=n/span, x=Math.max(left+2,Math.min(right-2,Math.round(x0+(Math.random()*2-1)*n*0.45)));
+          const y=Math.round(y0+(y1-y0)*t + Math.sin(t*Math.PI*2)*sign*2);
+          carveCaveCircle(x,y,1);
         }
       }
     }
 
-    // Smaller side passages and occasional chambers branch off the network.
-    for (let branch = 0; branch < 10; branch++) {
-      const bx = left + 8 + Math.floor(Math.random() * Math.max(1, right - left - 16));
-      const by = 55 + Math.floor(Math.random() * 95);
-      const length = 10 + Math.floor(Math.random() * 20);
-      let x = bx, y = by;
-      for (let n = 0; n < length; n++) {
-        carveCaveCircle(x, y, Math.random() < 0.16 ? 2 : 1);
-        x += Math.floor(Math.random() * 3) - 1;
-        y += Math.random() < 0.5 ? -1 : 1;
-        x = Math.max(left + 2, Math.min(right - 2, x));
-        y = Math.max(45, Math.min(168, y));
+    // Side tunnels curve instead of forming straight vertical stripes.
+    for (let branch = 0; branch < 16; branch++) {
+      let x=left+8+Math.floor(Math.random()*Math.max(1,right-left-16));
+      let y=52+Math.floor(Math.random()*108);
+      const length=12+Math.floor(Math.random()*27);
+      let dx=Math.random()<0.5?-1:1,dy=Math.random()<0.5?-1:1;
+      for(let n=0;n<length;n++){
+        carveCaveCircle(x,y,Math.random()<0.12?2:1);
+        if(Math.random()<0.32)dx=Math.random()<0.5?-1:1;
+        if(Math.random()<0.36)dy=Math.random()<0.5?-1:1;
+        x=Math.max(left+2,Math.min(right-2,x+dx));
+        y=Math.max(44,Math.min(170,y+dy));
       }
-      if (branch % 3 === 0) carveCaveCircle(bx, by, 4);
+      if(branch%4===0)carveCaveCircle(x,y,4+Math.floor(Math.random()*3));
+    }
+
+    // Rare cave mouths connect an underground passage to the surface.
+    if(Math.random()<0.72){
+      let x=left+20+Math.floor(Math.random()*Math.max(1,right-left-40));
+      let y=surfaceAt(x)-1;
+      const targetY=52+Math.floor(Math.random()*32);
+      let drift=0;
+      while(y<targetY){
+        carveCaveCircle(x,y,1);
+        if(Math.random()<0.28)drift=Math.floor(Math.random()*3)-1;
+        x=Math.max(left+3,Math.min(right-3,x+drift));
+        y++;
+      }
+      carveCaveCircle(x,targetY,3+Math.floor(Math.random()*3));
     }
   }
 }
@@ -355,13 +367,12 @@ generateCaveSystems();
 
 function decorateUnderground() {
   const veins = [
-    { tile: 10, minY: 20, maxY: 40, count: 30 },
-    { tile: 4, minY: 30, maxY: 50, count: 18 },
-    { tile: 11, minY: 30, maxY: 100, count: 22 },
-    { tile: 12, minY: 60, maxY: 90, count: 14 },
-    { tile: 13, minY: 100, maxY: 120, count: 10 },
-    { tile: 14, minY: 120, maxY: 169, count: 12 },
-    { tile: 28, minY: 120, maxY: 173, count: 28 } // Amethyst replaces Hollow Core
+    { tile: 10, minY: 20, maxY: 40, count: 55 },
+    { tile: 4, minY: 30, maxY: 50, count: 36 },
+    { tile: 11, minY: 30, maxY: 100, count: 42 },
+    { tile: 12, minY: 60, maxY: 90, count: 28 },
+    { tile: 13, minY: 100, maxY: 120, count: 20 },
+    { tile: 14, minY: 120, maxY: 169, count: 24 },
   ];
 
   for (const vein of veins) {
@@ -437,6 +448,20 @@ function decorateUnderground() {
         placedCells.push([x, y]);
       }
     }
+  }
+
+  // Amethyst spawns as isolated single-block deposits, never multi-block veins.
+  let amethystPlaced = 0;
+  let amethystAttempts = 0;
+  while (amethystPlaced < 42 && amethystAttempts++ < 12000) {
+    const x = 2 + Math.floor(Math.random() * (W - 4));
+    const y = 120 + Math.floor(Math.random() * 54);
+    if (![3, 19].includes(world[y]?.[x])) continue;
+    let nearby = false;
+    for (let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++) if(world[y+dy]?.[x+dx]===28) nearby=true;
+    if (nearby) continue;
+    world[y][x]=28;
+    amethystPlaced++;
   }
 
   // Vesperite appears as rare, isolated single-block deposits rather than clusters.
@@ -571,8 +596,10 @@ const ITEM_IDS = new Set([
   "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "ice", "sand",
   "wood_sword", "wood_pick", "wood_shovel", "mace", "thunder_hammer", "sky_gauntlet", "sky_potion", "shield",
   "wood_hoe", "wood_axe",
-  "stone_pick", "copper_pick", "iron_pick",
-  "diamond_pick", "emerald_pick",
+  "stone_pick", "copper_pick", "iron_pick", "gold_pick", "diamond_pick", "emerald_pick",
+  "stone_shovel", "copper_shovel", "iron_shovel", "gold_shovel", "diamond_shovel", "emerald_shovel",
+  "stone_axe", "copper_axe", "iron_axe", "gold_axe", "diamond_axe", "emerald_axe",
+  "stone_hoe", "copper_hoe", "iron_hoe", "gold_hoe", "diamond_hoe", "emerald_hoe",
   "copper_sword", "iron_sword", "gold_sword", "diamond_sword", "emerald_sword",
   "grappling_hook", "glider", "bucket", "water_bucket",
   "wood_helmet", "wood_chest", "wood_legs",
@@ -1148,6 +1175,7 @@ io.on("connection", socket => {
       isAdmin: admin,
       rubyChestGranted: saved.rubyChestGranted === true,
       flying: false,
+      noclip: false,
       crownEquipped: admin && (savedGear.crown === "admin_crown" || saved.crownEquipped === true),
       gear: {
         helmet: gearValue("helmet"),
@@ -1257,7 +1285,16 @@ io.on("connection", socket => {
     const command = (args.shift() || "").toLowerCase();
 
     if (command === "help") {
-      tell("Admin commands: /give <item> [amount], /craft or /craftall, /fly, /ores, /tp <player|x y>, /tphere <player>, /tpspawn, /kick <username>, /ban <username>, /unban <username>");
+      tell("Admin commands: /give <item> [amount], /craft or /craftall, /fly, /noclip, /ores, /tp <player|x y>, /tphere <player>, /tpspawn, /kick <username>, /ban <username>, /unban <username>");
+      return;
+    }
+
+    if (command === "noclip") {
+      me.noclip = !me.noclip;
+      socket.emit("admin:status", { flying: !!me.flying, noclip: me.noclip });
+      socket.emit("admin:state", { isAdmin: true, flying: !!me.flying, noclip: me.noclip });
+      tell("No-clip " + (me.noclip ? "enabled. You can pass through blocks." : "disabled."));
+      io.emit("playerMove", me);
       return;
     }
 
