@@ -347,6 +347,24 @@ function decorateUnderground() {
     }
   }
 
+  // Vesperite appears as rare, isolated single-block deposits rather than clusters.
+  let vesperitePlaced = 0;
+  let vesperiteAttempts = 0;
+  while (vesperitePlaced < 20 && vesperiteAttempts++ < 5000) {
+    const x = 2 + Math.floor(Math.random() * (W - 4));
+    const y = 145 + Math.floor(Math.random() * 30);
+    if (![2, 3, 19].includes(world[y]?.[x])) continue;
+    let nearAnother = false;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (world[y + dy]?.[x + dx] === 33) nearAnother = true;
+      }
+    }
+    if (nearAnother) continue;
+    world[y][x] = 33;
+    vesperitePlaced++;
+  }
+
   for (let n = 0; n < 8; n++) {
     const cx =
       8 + Math.floor(Math.random() * (W - 16));
@@ -457,7 +475,7 @@ const ITEM_IDS = new Set([
   "iron_ore", "iron_ingot",
   "gold_ore", "gold_ingot",
   "coal", "diamond", "emerald",
-  "obsidian", "crystal", "star_shard", "amethyst", "vesperite_ore",
+  "obsidian", "crystal", "star_shard", "amethyst", "vesperite_ore", "ruby_chest",
   "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "ice", "sand",
   "wood_sword", "wood_pick", "wood_shovel", "mace", "thunder_hammer", "sky_gauntlet", "sky_potion", "shield",
   "wood_hoe", "wood_axe",
@@ -830,6 +848,10 @@ function scheduleBerryRegrowth(bush) {
 // ======================================================
 
 function addItemToInventory(player, item, amount) {
+  if (item === "ruby_chest") {
+    if (String(player?.username || "").toLowerCase() !== "ant_king" || player.rubyChestGranted === true) return;
+    player.rubyChestGranted = true;
+  }
   if (!player.inventorySlots) {
     player.inventorySlots = Array(27).fill(null);
   }
@@ -1006,6 +1028,7 @@ io.on("connection", socket => {
       const v = savedGear[slot];
       if (slot === "crown") return admin && v === "admin_crown" ? "admin_crown" : null;
       if (slot === "shield") return v === "shield" ? "shield" : null;
+      if (slot === "chest" && v === "ruby_chest") return key === "ant_king" ? "ruby_chest" : null;
       return (
         typeof v === "string" &&
         allowedGear.has(v.split("_")[0]) &&
@@ -1028,9 +1051,10 @@ io.on("connection", socket => {
       facing: 1,
       look,
       hp: 100,
-      hotbar: cleanSlots(saved.hotbar, 8),
-      inventorySlots: cleanSlots(saved.inventorySlots, 27),
+      hotbar: cleanSlots(saved.hotbar, 8).map(stack => key !== "ant_king" && stack?.item === "ruby_chest" ? null : stack),
+      inventorySlots: cleanSlots(saved.inventorySlots, 27).map(stack => key !== "ant_king" && stack?.item === "ruby_chest" ? null : stack),
       isAdmin: admin,
+      rubyChestGranted: saved.rubyChestGranted === true,
       flying: false,
       crownEquipped: admin && (savedGear.crown === "admin_crown" || saved.crownEquipped === true),
       gear: {
@@ -1050,9 +1074,20 @@ io.on("connection", socket => {
       addItemToInventory(player, "admin_crown", 1);
       saved.inventorySlots = player.inventorySlots;
     }
+    if (key === "ant_king" && saved.rubyChestGranted !== true) {
+      const alreadyHasRuby = player.gear.chest === "ruby_chest" ||
+        [...player.inventorySlots, ...player.hotbar].some(stack => stack?.item === "ruby_chest");
+      if (!alreadyHasRuby) addItemToInventory(player, "ruby_chest", 1);
+      saved.rubyChestGranted = true;
+      player.rubyChestGranted = true;
+      saved.inventorySlots = player.inventorySlots;
+      saved.hotbar = player.hotbar;
+    }
+    saved.inventorySlots = player.inventorySlots;
+    saved.hotbar = player.hotbar;
     saved.gear = { ...(saved.gear || {}), ...player.gear };
     saved.crownEquipped = player.crownEquipped;
-    if (admin) saveAccounts();
+    if (admin || key === "ant_king") saveAccounts();
 
     socket.emit("init", {
       id: socket.id,
@@ -1199,6 +1234,10 @@ io.on("connection", socket => {
       if (!ITEM_IDS.has(item)) {
         tell("Unknown item: " + item);
         socket.emit("admin:result", { ok: false, message: "Unknown item: " + item });
+        return;
+      }
+      if (item === "ruby_chest" && me.username.toLowerCase() !== "ant_king") {
+        tell("Ruby Chestplate is bound to ant_king.");
         return;
       }
       addItemToInventory(me, item, amount);
@@ -1397,11 +1436,12 @@ io.on("connection", socket => {
       18: 6,
       19: 4,
       28: 6,
-      32: 6
+      32: 6,
+      33: 6
     })[tile] || 0;
 
     if (tile === 19 && tier < 4) return;
-    if (tile === 18 && tier < 6) return;
+    if ((tile === 18 || tile === 33) && tier < 6) return;
 
     const correctTier =
       !required || tier >= required;
@@ -1434,6 +1474,7 @@ io.on("connection", socket => {
       19: "dark_stone",
       28: "amethyst",
       32: "crystal",
+      33: "vesperite_ore",
       23: "snow",
       24: "sand",
       25: "ice"
@@ -1860,6 +1901,7 @@ io.on("connection", socket => {
     if (index < 0) return;
 
     const drop = drops[index];
+    if (drop.item === "ruby_chest" && String(me.username || "").toLowerCase() !== "ant_king") return;
     if (drop.by === socket.id && Date.now() < (drop.pickupAfter || 0)) return;
 
     if (
@@ -1984,11 +2026,65 @@ io.on("connection", socket => {
     target.hp = Math.max(0, (Number.isFinite(target.hp) ? target.hp : 100) - dealt);
     io.emit("playerHealth", { id: target.id, hp: target.hp });
     if (target.hp <= 0) {
+      const victimSocket = io.sockets.sockets.get(target.id);
+      const victimKey = victimSocket?.accountKey;
+      const victimState = victimKey && accounts[victimKey] ? (accounts[victimKey].state || {}) : {};
+      const protectedRuby = target.username?.toLowerCase() === "ant_king";
+      const loot = [];
+      for (const stack of [
+        ...(target.inventorySlots || []), ...(target.hotbar || []),
+        ...(victimState.craftSlots || []), ...(victimState.tableCraftSlots || []),
+        victimState.heldStack
+      ]) {
+        if (stack?.item && Number(stack.count) > 0) loot.push({ item: stack.item, count: stack.count });
+      }
+      for (const [slot, item] of Object.entries(target.gear || {})) {
+        if (item && slot !== "crown") {
+          if (item === "ruby_chest" && protectedRuby) loot.push({ item, count: 1 });
+          else loot.push({ item, count: 1 });
+        }
+      }
+      target.inventorySlots = Array(27).fill(null);
+      target.hotbar = Array(8).fill(null);
+      target.gear = { helmet:null, chest:null, legs:null, boots:null, shield:null, crown:target.gear?.crown || null };
+      target.crownEquipped = target.gear.crown === "admin_crown";
+      for (const stack of loot) {
+        if (stack.item === "ruby_chest" && !protectedRuby) continue;
+        const d = makeDrop(target.x + 12, target.y + 15, stack.item, stack.count, target.id);
+        if (d) d.pickupAfter = Date.now() + 1800;
+      }
       target.hp = 100;
-      target.x = (8 + Math.floor(Math.random() * 10)) * TILE;
-      target.y = 350;
+      target.x = clamp(Number.isFinite(target.spawnX) ? target.spawnX : 8 * TILE, 0, W * TILE - 24);
+      target.y = clamp(Number.isFinite(target.spawnY) ? target.spawnY : 350, 0, H * TILE - 30);
       target.vx = 0;
       target.vy = 0;
+      if (victimSocket) {
+        victimSocket.emit("player:death", {
+          x: target.x, y: target.y,
+          inventorySlots: target.inventorySlots,
+          hotbar: target.hotbar,
+          gear: target.gear,
+          craftSlots: Array(4).fill(null),
+          tableCraftSlots: Array(9).fill(null),
+          heldStack: null
+        });
+        victimSocket.emit("server:notice", "You died. Your items dropped where you were defeated.");
+      }
+      if (victimKey && accounts[victimKey]) {
+        accounts[victimKey].state = {
+          ...(accounts[victimKey].state || {}),
+          inventorySlots: target.inventorySlots,
+          hotbar: target.hotbar,
+          gear: target.gear,
+          craftSlots: Array(4).fill(null),
+          tableCraftSlots: Array(9).fill(null),
+          heldStack: null,
+          x: target.x,
+          y: target.y,
+          crownEquipped: target.crownEquipped
+        };
+        saveAccounts();
+      }
       io.emit("playerHealth", { id: target.id, hp: 100 });
       io.emit("playerMove", target);
     }
@@ -2184,16 +2280,16 @@ io.on("connection", socket => {
         gear.shield = v === "shield" ? "shield" : null;
       } else {
         gear[slot] =
-          typeof v === "string" &&
-          /^(wood|iron|gold|diamond|emerald)_(helmet|chest|legs|boots)$/.test(v) &&
-          v.endsWith("_" + slot)
-            ? v
-            : null;
+          (slot === "chest" && key === "ant_king" && v === "ruby_chest")
+            ? "ruby_chest"
+            : (typeof v === "string" &&
+              /^(wood|iron|gold|diamond|emerald)_(helmet|chest|legs|boots)$/.test(v) &&
+              v.endsWith("_" + slot) ? v : null);
       }
     }
 
-    const safeInventory = cleanSlots(state.inventorySlots, 27);
-    const safeHotbar = cleanSlots(state.hotbar, 8);
+    const safeInventory = cleanSlots(state.inventorySlots, 27).map(stack => key !== "ant_king" && stack?.item === "ruby_chest" ? null : stack);
+    const safeHotbar = cleanSlots(state.hotbar, 8).map(stack => key !== "ant_king" && stack?.item === "ruby_chest" ? null : stack);
     if (!isAdminAccount(key)) {
       for (const slots of [safeInventory, safeHotbar]) {
         for (let i = 0; i < slots.length; i++) {
