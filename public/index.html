@@ -2149,8 +2149,9 @@ if(lightingCtx){
   for(let py=0;py<h;py+=6){
     const worldY=(py+3+camera.y)/TILE;
     const depthDarkness=Math.max(0,Math.min(0.94,(worldY-34)/(140-34)*0.94));
-    // Night adds darkness comparable to the depth lighting around Y=94.
-    const nightDarkness=worldPhase==="night"?0.53:0;
+    // Night is a strong outdoor darkness level, comparable to deep underground.
+    // Combine it with depth darkness so caves become even darker at night.
+    const nightDarkness=worldPhase==="night"?0.78:0;
     const darkness=1-(1-depthDarkness)*(1-nightDarkness);
     if(darkness>0){lx.fillStyle=`rgba(0,0,0,${darkness})`;lx.fillRect(0,py,w,7);}
   }
@@ -2165,7 +2166,13 @@ if(lightingCtx){
     if(world[y]?.[x]===34)cutLight(x*TILE-camera.x+16,y*TILE-camera.y+14,205);
   }
   lx.globalCompositeOperation="source-over";
+  // Reset the main canvas compositing state before applying the darkness layer.
+  // This prevents other render effects from accidentally making the overlay invisible.
+  ctx.save();
+  ctx.globalAlpha=1;
+  ctx.globalCompositeOperation="source-over";
   ctx.drawImage(lightingCanvas,0,0,w,h);
+  ctx.restore();
 }
 
 if(showMap){
