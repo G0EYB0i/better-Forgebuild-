@@ -241,7 +241,7 @@ let keys={};
 let mouse={x:0,y:0};
 let facing=1,selected=0;
 let showMap=false,inventoryOpen=false,craftOpen=false;
-let grapple=null,gliding=false;
+let grapple=null,gliding=false,lungeUntil=0;
 let hp=100,xp=0,level=1;
 let spawnPoint=null;
 let last=0,lastNetwork=0;
@@ -1189,7 +1189,7 @@ socket.on("dropPhysics",list=>{if(Array.isArray(list))drops=list;});
 socket.on("attackResult",result=>{
   if(result?.hit){notify(result.weapon==="thunder_hammer"?"Thunder shockwave hit!":result.weapon==="mace"?`Mace hit! ${result.damage} damage`:"Hit!");const f=document.querySelector("#damageFlash");f.style.opacity=".32";setTimeout(()=>f.style.opacity="0",100);}
 });
-socket.on("combat:abilityResult",r=>{if(Array.isArray(r?.hotbar))hotbar=Array.from({length:8},(_,i)=>r.hotbar[i]||null);if(me&&Number.isFinite(r?.vx))me.vx=r.vx;if(me&&Number.isFinite(r?.vy)){me.vy=r.vy;me.onGround=false;}if(r?.kind==="invisible")notify("Sky Potion: invisible for 8 seconds.");else if(r?.kind==="wind")notify("Wind Totem launches you upward!");else if(r?.kind==="lunge")notify("Sky Gauntlet lunge!");renderUI();saveAccountState();});
+socket.on("combat:abilityResult",r=>{if(Array.isArray(r?.hotbar))hotbar=Array.from({length:8},(_,i)=>r.hotbar[i]||null);if(me&&Number.isFinite(r?.vx))me.vx=r.vx;if(me&&Number.isFinite(r?.vy)){me.vy=r.vy;me.onGround=false;}if(r?.kind==="lunge")lungeUntil=performance.now()+(Number(r.lungeMs)||285);if(r?.kind==="invisible")notify("Sky Potion: invisible for 8 seconds.");else if(r?.kind==="wind")notify("Wind Totem launches you upward!");else if(r?.kind==="lunge")notify("Sky Gauntlet: 8-block lunge!");renderUI();saveAccountState();});
 socket.on("combat:rebound",r=>{if(me&&r){me.vx=r.vx;me.vy=r.vy;me.onGround=false;}});
 socket.on("playerMove",p=>{
 if(!p||p.id===myId)return;
@@ -2119,7 +2119,7 @@ const inWater=playerInWater();
 const swimUp=!!keys.w;
 const jump=!!(keys.w||keys[" "]||keys.arrowup);
 const desiredVx=(Number(right)-Number(left))*(inWater?145:220);
-me.vx+=(desiredVx-me.vx)*Math.min(1,dt*(inWater?7:12));
+if(performance.now()>=lungeUntil){me.vx+=(desiredVx-me.vx)*Math.min(1,dt*(inWater?7:12));}
 if(left&&!right)facing=-1;
 else if(right&&!left)facing=1;
 me.facing=facing;
@@ -2136,8 +2136,8 @@ gliding=!!(keys.shift&&countItem("glider")>0);
 if(grapple){
 const dx=grapple.x-(me.x+12),dy=grapple.y-(me.y+12);
 const dist=Math.hypot(dx,dy);
-me.vx+=dx/(dist||1)*500*dt;
-me.vy+=dy/(dist||1)*500*dt;
+me.vx=Math.max(-900,Math.min(900,me.vx+dx/(dist||1)*1500*dt));
+me.vy=Math.max(-900,Math.min(900,me.vy+dy/(dist||1)*1500*dt));
 if(dist<30)grapple=null;
 }
 
