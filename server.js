@@ -392,6 +392,12 @@ function decorateUnderground() {
 }
 
 decorateUnderground();
+// Rare Hollow Cores form deep underground, below Y=145.
+for (let n = 0; n < 18; n++) {
+  const x = 3 + Math.floor(Math.random() * (W - 6));
+  const y = 145 + Math.floor(Math.random() * 29);
+  if (world[y]?.[x] === 2 || world[y]?.[x] === 3 || world[y]?.[x] === 19) world[y][x] = 28;
+}
 
 // ======================================================
 // WORLD-GENERATED WATER: fill every open tile on Y=31, then let
@@ -456,7 +462,7 @@ const ITEM_IDS = new Set([
   "iron_ore", "iron_ingot",
   "gold_ore", "gold_ingot",
   "coal", "diamond", "emerald",
-  "obsidian", "crystal", "star_shard",
+  "obsidian", "crystal", "star_shard", "hollow_core",
   "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "ice", "sand",
   "wood_sword", "wood_pick", "wood_shovel", "mace", "thunder_hammer", "sky_gauntlet", "sky_potion", "shield",
   "wood_hoe", "wood_axe",
@@ -778,11 +784,12 @@ function animalGroundY(animal) {
 setInterval(() => {
   const now = Date.now();
   for (const a of animals) {
-    if (now >= a.thinkAt) {
+    if (now >= a.thinkAt && now >= (a.stunnedUntil || 0)) {
       a.direction = Math.random() < 0.48 ? 0 : (Math.random() < 0.5 ? -1 : 1);
       a.thinkAt = now + 1800 + Math.random() * 4200;
     }
-    if (a.direction) {
+    if (now < (a.stunnedUntil || 0)) { a.direction = 0; }
+    if (a.direction && now >= (a.stunnedUntil || 0)) {
       const speed = a.type === "pig" ? 34 : a.type === "sheep" ? 27 : 23;
       const nextX = a.x + a.direction * speed * 0.1;
       const tx = clamp(Math.floor((nextX + 12) / TILE), 1, W - 2);
@@ -1271,21 +1278,11 @@ io.on("connection", socket => {
     const vx = Number(p.vx);
     const vy = Number(p.vy);
 
-    if (Number.isFinite(px)) {
-      me.x = clamp(px, 0, W * TILE - 24);
-    }
-
-    if (Number.isFinite(py)) {
-      me.y = clamp(py, 0, H * TILE - 30);
-    }
-
-    me.vx = Number.isFinite(vx)
-      ? clamp(vx, -900, 900)
-      : 0;
-
-    me.vy = Number.isFinite(vy)
-      ? clamp(vy, -900, 900)
-      : 0;
+    const stunned = Date.now() < (me.stunnedUntil || 0);
+    if (!stunned && Number.isFinite(px)) me.x = clamp(px, 0, W * TILE - 24);
+    if (!stunned && Number.isFinite(py)) me.y = clamp(py, 0, H * TILE - 30);
+    me.vx = stunned ? 0 : (Number.isFinite(vx) ? clamp(vx, -900, 900) : 0);
+    me.vy = stunned ? 0 : (Number.isFinite(vy) ? clamp(vy, -900, 900) : 0);
 
     me.facing = p.facing < 0 ? -1 : 1;
 
@@ -1350,7 +1347,8 @@ io.on("connection", socket => {
       14: 5,
       15: 5,
       18: 6,
-      19: 4
+      19: 4,
+      28: 6
     })[tile] || 0;
 
     if (tile === 19 && tier < 4) return;
@@ -1385,6 +1383,7 @@ io.on("connection", socket => {
       15: "obsidian",
       18: "crystal",
       19: "dark_stone",
+      28: "hollow_core",
       23: "snow",
       24: "sand",
       25: "ice"
@@ -1916,7 +1915,9 @@ io.on("connection", socket => {
     const me = players[socket.id];
     if (!me || !p) return;
     const now = Date.now();
-    if (now - (me.lastAttackAt || 0) < 420) return;
+    const selectedForCooldown = me.hotbar?.[Number(p.slot)]?.item;
+    const attackCooldown = selectedForCooldown === "mace" ? 2000 : selectedForCooldown === "thunder_hammer" ? 10000 : 420;
+    if (now - (me.lastAttackAt || 0) < attackCooldown) return;
     const slot = Number(p.slot);
     if (!Number.isInteger(slot) || slot < 0 || slot >= 8) return;
     const selectedItem = me.hotbar?.[slot]?.item;
@@ -1935,22 +1936,31 @@ io.on("connection", socket => {
     const radius = selectedItem === "thunder_hammer" ? 150 : 128;
     let hit = false;
     for (const target of Object.values(players)) {
-      if (!target || target.id === socket.id || Math.hypot(target.x + 12 - ox, target.y + 15 - oy) > radius) continue;
+      if (!target || target.id === socket.id) continue;
+      const targetDx = target.x + 12 - ox, targetDy = target.y + 15 - oy;
+      const inRange = selectedItem === "thunder_hammer" ? Math.abs(targetDx) <= 210 && Math.abs(targetDy) <= 62 : Math.hypot(targetDx, targetDy) <= radius;
+      if (!inRange) continue;
       if (target.crownEquipped === true) { hit = true; continue; }
       const shielded = target.gear?.shield === "shield";
       target.hp = Math.max(0, (Number.isFinite(target.hp) ? target.hp : 100) - Math.ceil(damage * (shielded ? 0.72 : 1)));
       if (selectedItem === "thunder_hammer") {
         const dx = target.x - me.x; target.vx = (dx < 0 ? -1 : 1) * 330; target.vy = -180;
+        target.stunnedUntil = now + 1800;
+        io.emit("playerStun", {id:target.id, until:target.stunnedUntil});
       }
       io.emit("playerHealth", {id:target.id,hp:target.hp});
       if (target.hp <= 0) { target.hp=100; target.x=(8+Math.floor(Math.random()*10))*TILE; target.y=350; io.emit("playerHealth",{id:target.id,hp:100}); }
       hit = true;
     }
     for (const animal of [...animals]) {
-      if (!animal || Math.hypot(animal.x + 12 - ox, animal.y + 12 - oy) > radius) continue;
+      if (!animal) continue;
+      const animalDx = animal.x + 12 - ox, animalDy = animal.y + 12 - oy;
+      const animalInRange = selectedItem === "thunder_hammer" ? Math.abs(animalDx) <= 210 && Math.abs(animalDy) <= 62 : Math.hypot(animalDx, animalDy) <= radius;
+      if (!animalInRange) continue;
       let animalDamage = damage;
       if (selectedItem === "mace") animalDamage = damage;
       animal.hp -= animalDamage;
+      if (selectedItem === "thunder_hammer") { animal.stunnedUntil = now + 1800; animal.direction = 0; }
       hit = true;
       if (animal.hp <= 0) {
         const products = animal.type === "pig" ? [["pork",2 + Math.floor(Math.random()*2)]] : animal.type === "sheep" ? [["wool",1 + Math.floor(Math.random()*2)],["mutton",1 + Math.floor(Math.random()*2)]] : [["leather",1 + Math.floor(Math.random()*2)],["horn",1],["beef",2 + Math.floor(Math.random()*2)]];
@@ -1973,6 +1983,7 @@ io.on("connection", socket => {
     const slot = Number(payload.slot);
     if (!Number.isInteger(slot) || slot < 0 || slot >= 8) return;
     const held = me.hotbar?.[slot]?.item;
+    const now = Date.now();
     if (held === "sky_potion") {
       me.hotbar[slot].count--; if (me.hotbar[slot].count <= 0) me.hotbar[slot] = null;
       me.invisibleUntil = Date.now() + 8000;
@@ -1984,15 +1995,28 @@ io.on("connection", socket => {
       io.emit("playerMove", me); socket.emit("hotbar:sync", me.hotbar);
       socket.emit("combat:abilityResult", {kind:"wind",hotbar:me.hotbar,vx:me.vx,vy:me.vy});
     } else if (held === "sky_gauntlet") {
+      if (now - (me.lastGauntletAt || 0) < 1000) return;
+      me.lastGauntletAt = now;
       const facing = Number(payload.facing) < 0 ? -1 : 1;
-      me.vx = facing * 760; me.vy = Math.min(Number(me.vy)||0, -35); me.onGround = false;
+      me.vx = facing * 1050; me.vy = Math.min(Number(me.vy)||0, -55); me.onGround = false;
       const ox=me.x+12, oy=me.y+15;
       for (const target of Object.values(players)) {
         if (!target || target.id===socket.id) continue;
         const dx=target.x+12-ox, dy=target.y+15-oy;
-        if (dx*facing>=-10 && dx*facing<=190 && Math.abs(dy)<55 && target.crownEquipped!==true) {
+        if (dx*facing>=-10 && dx*facing<=260 && Math.abs(dy)<55 && target.crownEquipped!==true) {
           target.hp=Math.max(0,(Number(target.hp)||100)-18);
           io.emit("playerHealth",{id:target.id,hp:target.hp});
+        }
+      }
+      for (const animal of [...animals]) {
+        const dx=animal.x+12-ox, dy=animal.y+12-oy;
+        if (dx*facing>=-10 && dx*facing<=260 && Math.abs(dy)<55) {
+          animal.hp-=18;
+          if (animal.hp<=0) {
+            const products=animal.type==="pig"?[["pork",2]]:animal.type==="sheep"?[["wool",1],["mutton",1]]:[["leather",1],["horn",1],["beef",2]];
+            for (const [item,amount] of products) makeDrop(animal.x+12,animal.y+12,item,amount,socket.id);
+            animals.splice(animals.indexOf(animal),1); io.emit("animalRemove",animal.id);
+          }
         }
       }
       socket.emit("combat:abilityResult",{kind:"lunge",vx:me.vx,vy:me.vy,hotbar:me.hotbar});
