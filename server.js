@@ -543,7 +543,7 @@ const ITEM_IDS = new Set([
   "gold_ore", "gold_ingot",
   "coal", "diamond", "emerald",
   "obsidian", "crystal", "star_shard", "amethyst", "vesperite_ore", "ruby_chest",
-  "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "ice", "sand",
+  "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "ice", "sand", "torch",
   "wood_sword", "wood_pick", "wood_shovel", "mace", "thunder_hammer", "sky_gauntlet", "sky_potion", "shield",
   "wood_hoe", "wood_axe",
   "stone_pick", "copper_pick", "iron_pick", "gold_pick", "diamond_pick", "emerald_pick",
@@ -1556,7 +1556,8 @@ io.on("connection", socket => {
       33: "vesperite_ore",
       23: "snow",
       24: "sand",
-      25: "ice"
+      25: "ice",
+      34: "torch"
     })[tile] || "stone";
 
     let drop = null;
@@ -1893,7 +1894,7 @@ io.on("connection", socket => {
     if (
       !validTile(x, y) ||
       ![0, 16, 17].includes(world[y][x]) ||
-      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 32].includes(tile) ||
+      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 32, 34].includes(tile) ||
       structures[`${x},${y}`]
     ) {
       return reply(
