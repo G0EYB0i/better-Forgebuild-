@@ -423,7 +423,7 @@ notify.timer=setTimeout(()=>n.style.opacity=0,2200);
 function itemName(id){return items[id]?.[1]||id}
 function itemPalette(id){
  const v=String(id||"");
- if(v==="chroma_ingot"||v.startsWith("chroma_"))return ["#343b43","#626c76","#aeb8c2","#e2e7ec"];
+ if(v==="chroma_ingot"||v.startsWith("chroma_"))return ["#171c22","#303943","#65717c","#aab4bd"];
  if(v.startsWith("vesperite_")||v==="mace")return ["#160e20","#2b1c3b","#49345e","#76618d"];
  if(v==="ultra_chromium")return ["#090a10","#333548","#72748b","#c9d2e8"];
  if(v==="mollia")return ["#173b42","#368b83","#9af2d4","#f4ffda"];
@@ -546,7 +546,7 @@ function pixelPattern(id){
    }else{
      // Clean gunmetal/silver finish. Only a few restrained silver highlights;
      // red and blue are reserved for the two horns on the helmet.
-     const shadow=["#242a31","#303841"],silver=["#aeb8c2","#cbd3da","#e4e9ed"];
+     const shadow=["#11161c","#202830"],silver=["#65717c","#82909b","#aab4bd"];
      for(let n=0;n<4;n++){const x=2+Math.floor(rnd()*12),y=2+Math.floor(rnd()*12);rect(x,y,2,1,shadow[n%shadow.length]);}
      rect(4,3,3,1,silver[0]);rect(10,8,2,1,silver[1]);rect(6,12,3,1,silver[0]);
      if(v==="chroma_helmet"){
@@ -2074,7 +2074,7 @@ function updateWorldClockUI(now=Date.now()){
 function draw(){
 const w=innerWidth,h=innerHeight;
 updateWorldClockUI();
-if(me&&me.y>=209*TILE&&performance.now()-lastNoxHazardSent>700){lastNoxHazardSent=performance.now();socket.emit("noxumbria:hazard");}
+if(me&&me.y>=184*TILE&&performance.now()-lastNoxHazardSent>700){lastNoxHazardSent=performance.now();socket.emit("noxumbria:hazard");}
 if(!me){requestAnimationFrame(draw);return;}
 
 const targetCameraX=Math.max(0,Math.min(W*TILE-w,me.x-w/2));
@@ -2092,9 +2092,8 @@ ctx.clearRect(0,0,w,h);
   else if(biome<4){sky.addColorStop(0,"#4b9b69");sky.addColorStop(1,"#b6d58b");}
   else{sky.addColorStop(0,"#d6a85f");sky.addColorStop(1,"#f1d89a");}
   ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
-  // The overworld-to-Nox sky transition is at world Y=188, above the
-  // Ultra Chromium barrier and the 30-block empty descent gap.
-  if(me&&me.y>=179*TILE){
+  // The red Nox sky begins just below the relocated Ultra Chromium barrier.
+  if(me&&me.y>=144*TILE){
     const noxSky=ctx.createLinearGradient(0,0,0,h);
     noxSky.addColorStop(0,"#8f071d");noxSky.addColorStop(0.55,"#d71935");noxSky.addColorStop(1,"#f0444b");
     ctx.fillStyle=noxSky;ctx.fillRect(0,0,w,h);
@@ -2239,7 +2238,7 @@ if(dir>0){ctx.fillRect(px+12,py+10,2,2);ctx.fillRect(px+17,py+10,2,2);}
 else{ctx.fillRect(px+5,py+10,2,2);ctx.fillRect(px+10,py+10,2,2);}
 ctx.fillStyle=shirt;ctx.fillRect(px+2,py+16,20,9);ctx.fillRect(px,py+17,4,9);ctx.fillRect(px+20,py+17,4,9);
 const pg=p.gear||{};
-const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43cbd6",emerald:"#35a96c",vesperite:"#2b1c3b",chroma:"#626c76",ruby:"#d52c58"})[String(id||"").split("_")[0]]||"#986333";
+const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43cbd6",emerald:"#35a96c",vesperite:"#2b1c3b",chroma:"#303943",ruby:"#d52c58"})[String(id||"").split("_")[0]]||"#986333";
  const armorVeins=(id,x,y,w,h)=>{
    const v=String(id||"");
    if(v.startsWith("vesperite_")){
@@ -2253,10 +2252,10 @@ const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43
      ctx.fillStyle="#806b98";ctx.fillRect(x+w*.68,y+h*.12,Math.max(1,w*.1),Math.max(1,h*.12));
    }else if(v.startsWith("chroma_")){
      // Full gray steel with only a few silver edge highlights.
-     ctx.fillStyle="#424a53";ctx.fillRect(x,y,w,h);
-     ctx.fillStyle="#626c76";ctx.fillRect(x+w*.08,y+h*.12,Math.max(2,w*.34),Math.max(2,h*.3));
-     ctx.fillStyle="#7b8792";ctx.fillRect(x+w*.56,y+h*.5,Math.max(2,w*.34),Math.max(2,h*.34));
-     ctx.fillStyle="#cbd3da";ctx.fillRect(x+w*.2,y+h*.12,Math.max(1,w*.2),Math.max(1,h*.1));
+     ctx.fillStyle="#202830";ctx.fillRect(x,y,w,h);
+     ctx.fillStyle="#303943";ctx.fillRect(x+w*.08,y+h*.12,Math.max(2,w*.34),Math.max(2,h*.3));
+     ctx.fillStyle="#48545f";ctx.fillRect(x+w*.56,y+h*.5,Math.max(2,w*.34),Math.max(2,h*.34));
+     ctx.fillStyle="#82909b";ctx.fillRect(x+w*.2,y+h*.12,Math.max(1,w*.2),Math.max(1,h*.1));
      ctx.fillRect(x+w*.72,y+h*.72,Math.max(1,w*.12),Math.max(1,h*.1));
      if(v==="chroma_helmet"){
        // One red horn and one blue horn, attached to opposite sides of the helmet.
@@ -2309,7 +2308,7 @@ if(lightingCtx){
     // Night is a strong outdoor darkness level, comparable to deep underground.
     // Combine it with depth darkness so caves become even darker at night.
     const nightDarkness=worldPhase==="night"?0.78:0;
-    const inNoxumbria=worldY>=209;
+    const inNoxumbria=worldY>=184;
     const darkness=inNoxumbria?0.015:1-(1-depthDarkness)*(1-nightDarkness);
     if(darkness>0){lx.fillStyle=`rgba(0,0,0,${darkness})`;lx.fillRect(0,py,w,7);}
   }
@@ -2343,7 +2342,7 @@ if(showMap){
     const mctx=miniMapCanvas.getContext("2d");
     mctx.fillStyle="#78c8e5";mctx.fillRect(0,0,W,H);
     for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++){
-      if(yy>=209&&!noxumbriaDiscovered)continue;
+      if(yy>=184&&!noxumbriaDiscovered)continue;
       const tile=world[yy]?.[xx];if(!tile)continue;
       const oreTiles=[4,10,11,12,13,14,28,33];
       mctx.fillStyle=!revealOreMap&&oreTiles.includes(tile)?tileColors[3]:(tileColors[tile]||"#777");
