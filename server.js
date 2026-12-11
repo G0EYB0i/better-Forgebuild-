@@ -229,11 +229,11 @@ function surfaceAt(x) {
 }
 
 function noxSurfaceAt(x) {
-  return 216 + Math.floor(
-    Math.sin(x * 0.047) * 5 +
-    Math.sin(x * 0.019) * 4 +
-    Math.sin(x * 0.113) * 2
-  );
+  // Taller ridges, steep shoulders, and broad valleys across Noxumbria.
+  const broad = Math.sin(x * 0.026) * 7;
+  const ridge = Math.sin(x * 0.071) * 5;
+  const jagged = Math.sin(x * 0.163) * 2;
+  return Math.max(210, 222 + Math.floor(broad + ridge + jagged));
 }
 
 function generateWorld() {
@@ -247,7 +247,10 @@ function generateWorld() {
       if (y >= 209) {
         const noxSurface = noxSurfaceAt(x);
         if (y < noxSurface) return 0;
-        if (y === noxSurface) return 36;
+        // The entire exposed Noxumbria surface is Nox ground. Some columns
+        // carry the surface material 2–4 blocks down as irregular deposits.
+        const groundFade = 2 + (Math.abs(x * 17 + Math.floor(Math.sin(x * 0.19) * 11)) % 3);
+        if (y < noxSurface + groundFade && (y === noxSurface || ((x * 13 + y * 7) % 5 !== 0))) return 36;
         return 37;
       }
       if (y < surface) return 0;
@@ -289,24 +292,27 @@ for (let cx = 34; cx < W - 20; cx += 70 + Math.floor(Math.random() * 52)) {
   }
 }
 
-// Broad, finite poison-water pools sit in shallow surface basins only.
-// No red water is randomly scattered through underground rock.
-for (let cx = 45 + Math.floor(Math.random() * 35); cx < W - 25; cx += 115 + Math.floor(Math.random() * 105)) {
-  const halfWidth = 5 + Math.floor(Math.random() * 8);
-  const poolDepth = 2 + Math.floor(Math.random() * 3);
-  const poolTop = Math.max(...Array.from({length: halfWidth * 2 + 1}, (_,i) => noxSurfaceAt(cx-halfWidth+i)));
-  for (let x = cx-halfWidth; x <= cx+halfWidth; x++) {
-    const edge = Math.abs(x-cx) / halfWidth;
-    const depth = Math.max(1, Math.round(poolDepth * (1-edge*edge)));
+// Large, finite poison-water pools use a fixed world waterline at Y=217.
+// Terrain is excavated only where the local surface reaches below the waterline;
+// the pool is contained by a solid floor and never scattered underground.
+const NOX_POOL_LEVEL = 217;
+for (let cx = 55 + Math.floor(Math.random() * 35); cx < W - 35; cx += 150 + Math.floor(Math.random() * 115)) {
+  const halfWidth = 8 + Math.floor(Math.random() * 10);
+  for (let x = cx - halfWidth; x <= cx + halfWidth; x++) {
     const groundY = noxSurfaceAt(x);
-    for (let y = groundY-depth+1; y <= groundY; y++) {
-      if (world[y]?.[x] === 37) world[y][x] = 0;
+    // Carve from the fixed Y=217 waterline down to the local valley floor.
+    // Raised terrain naturally forms the banks; the pool remains finite.
+    if (groundY <= NOX_POOL_LEVEL) continue;
+    for (let y = NOX_POOL_LEVEL; y < groundY; y++) {
+      if (world[y]?.[x] === 36 || world[y]?.[x] === 37 || world[y]?.[x] === 0) world[y][x] = 38;
     }
-    for (let y = poolTop-depth+1; y <= poolTop; y++) {
-      if (y >= noxSurfaceAt(x)-depth && y < noxSurfaceAt(x) && world[y]?.[x] === 0) world[y][x] = 38;
-    }
-    const floorY = Math.max(poolTop, groundY-depth+1);
-    if (world[floorY]?.[x] === 0) world[floorY][x] = 37;
+    if (world[groundY]?.[x] === 0 || world[groundY]?.[x] === 38) world[groundY][x] = 37;
+  }
+  // Solid end caps keep generated pools enclosed instead of becoming loose
+  // red-water channels through the terrain.
+  for (const wallX of [cx-halfWidth-1,cx+halfWidth+1]) {
+    const wallGround = noxSurfaceAt(wallX);
+    for (let y = NOX_POOL_LEVEL; y <= wallGround; y++) if (world[y]?.[wallX] !== undefined) world[y][wallX] = 37;
   }
 }
 
