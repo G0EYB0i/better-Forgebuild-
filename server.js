@@ -268,7 +268,10 @@ function decorateUnderground() {
     { tile: 11, minY: 30, maxY: 100, count: 22 },
     { tile: 12, minY: 60, maxY: 90, count: 14 },
     { tile: 13, minY: 100, maxY: 120, count: 10 },
-    { tile: 14, minY: 120, maxY: 169, count: 12 }
+    { tile: 14, minY: 120, maxY: 169, count: 12 },
+    { tile: 28, minY: 145, maxY: 173, count: 24 }, // Amethyst
+    { tile: 29, minY: 90, maxY: 135, count: 20 },  // Ruby
+    { tile: 30, minY: 65, maxY: 110, count: 20 }   // Sapphire
   ];
 
   for (const vein of veins) {
@@ -392,12 +395,6 @@ function decorateUnderground() {
 }
 
 decorateUnderground();
-// Rare Hollow Cores form deep underground, below Y=145.
-for (let n = 0; n < 18; n++) {
-  const x = 3 + Math.floor(Math.random() * (W - 6));
-  const y = 145 + Math.floor(Math.random() * 29);
-  if (world[y]?.[x] === 2 || world[y]?.[x] === 3 || world[y]?.[x] === 19) world[y][x] = 28;
-}
 
 // ======================================================
 // WORLD-GENERATED WATER: fill every open tile on Y=31, then let
@@ -462,7 +459,7 @@ const ITEM_IDS = new Set([
   "iron_ore", "iron_ingot",
   "gold_ore", "gold_ingot",
   "coal", "diamond", "emerald",
-  "obsidian", "crystal", "star_shard", "hollow_core",
+  "obsidian", "crystal", "star_shard", "amethyst", "ruby", "sapphire", "vesperite_ore",
   "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "ice", "sand",
   "wood_sword", "wood_pick", "wood_shovel", "mace", "thunder_hammer", "sky_gauntlet", "sky_potion", "shield",
   "wood_hoe", "wood_axe",
@@ -488,13 +485,10 @@ const ITEM_IDS = new Set([
 ]);
 
 function cleanStack(value) {
-  if (
-    !value ||
-    typeof value !== "object" ||
-    !ITEM_IDS.has(value.item)
-  ) {
-    return null;
-  }
+  if (!value || typeof value !== "object") return null;
+  // Migrate saved Hollow Cores into the replacement Amethyst item.
+  if (value.item === "hollow_core") value = { ...value, item: "amethyst" };
+  if (!ITEM_IDS.has(value.item)) return null;
 
   const count = Number(value.count);
 
@@ -659,7 +653,7 @@ setInterval(() => {
 
 setInterval(() => {
   if (
-    skyCrystals.length < 5 &&
+    skyCrystals.length < 4 &&
     Math.random() < 0.12
   ) {
     spawnSkyCrystal();
@@ -1136,7 +1130,14 @@ io.on("connection", socket => {
     const command = (args.shift() || "").toLowerCase();
 
     if (command === "help") {
-      tell("Admin commands: /give <item> [amount], /craft or /craftall, /fly, /kick <username>, /ban <username>, /unban <username>");
+      tell("Admin commands: /give <item> [amount], /craft or /craftall, /fly, /ores, /kick <username>, /ban <username>, /unban <username>");
+      return;
+    }
+
+    if (command === "ores") {
+      me.showOreMap = !me.showOreMap;
+      socket.emit("admin:oreMap", { enabled: me.showOreMap });
+      tell("Ore map visibility " + (me.showOreMap ? "enabled for you only." : "disabled."));
       return;
     }
 
@@ -1348,7 +1349,10 @@ io.on("connection", socket => {
       15: 5,
       18: 6,
       19: 4,
-      28: 6
+      28: 6,
+      29: 5,
+      30: 4,
+      32: 6
     })[tile] || 0;
 
     if (tile === 19 && tier < 4) return;
@@ -1383,7 +1387,10 @@ io.on("connection", socket => {
       15: "obsidian",
       18: "crystal",
       19: "dark_stone",
-      28: "hollow_core",
+      28: "amethyst",
+      29: "ruby",
+      30: "sapphire",
+      32: "crystal",
       23: "snow",
       24: "sand",
       25: "ice"
@@ -1723,7 +1730,7 @@ io.on("connection", socket => {
     if (
       !validTile(x, y) ||
       ![0, 16, 17].includes(world[y][x]) ||
-      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].includes(tile) ||
+      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 32].includes(tile) ||
       structures[`${x},${y}`]
     ) {
       return reply(
