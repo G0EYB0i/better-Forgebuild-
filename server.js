@@ -258,6 +258,98 @@ function generateWorld() {
 const world = generateWorld();
 
 // ======================================================
+// NATURAL CAVE SYSTEMS
+// Carve connected winding tunnels and chambers below the surface in
+// every biome. This runs before ore and water placement so existing
+// resources and the special Y=31 water layer keep their own rules.
+// ======================================================
+function carveCaveCircle(cx, cy, radius) {
+  const r = Math.max(1, radius);
+  for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) {
+    for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+      if (x <= 1 || x >= W - 2 || y <= 35 || y >= 174) continue;
+      if (Math.hypot(x - cx, y - cy) > r) continue;
+      const tile = world[y]?.[x];
+      if (tile === 2 || tile === 3 || tile === 19) world[y][x] = 0;
+    }
+  }
+}
+
+function carveCaveTunnel(startX, endX, startY, seedRadius = 1) {
+  const direction = startX <= endX ? 1 : -1;
+  let x = startX;
+  let y = startY;
+  let drift = 0;
+  let chamberIn = 24 + Math.floor(Math.random() * 24);
+  let step = 0;
+  const routeY = [];
+  while ((direction > 0 ? x <= endX : x >= endX) && step++ < W) {
+    const radius = seedRadius + (Math.random() < 0.13 ? 1 : 0);
+    carveCaveCircle(x, y, radius);
+    routeY[x - Math.min(startX, endX)] = y;
+    y += drift;
+    if (Math.random() < 0.34) drift = Math.floor(Math.random() * 3) - 1;
+    y = Math.max(43, Math.min(168, y));
+    if (--chamberIn <= 0) {
+      const chamberRadius = 3 + Math.floor(Math.random() * 3);
+      carveCaveCircle(x, y, chamberRadius);
+      chamberIn = 26 + Math.floor(Math.random() * 34);
+    }
+    x += direction;
+  }
+  return routeY;
+}
+
+function generateCaveSystems() {
+  const biomeWidth = W / 5;
+  for (let biomeIndex = 0; biomeIndex < 5; biomeIndex++) {
+    const left = Math.floor(biomeIndex * biomeWidth) + 5;
+    const right = Math.floor((biomeIndex + 1) * biomeWidth) - 6;
+
+    // Three long, winding cave routes at different underground depths.
+    const mainYs = [58, 94, 137].map(base => base + Math.floor(Math.random() * 15) - 7);
+    const routes = mainYs.map(baseY => {
+      const startY = Math.max(46, Math.min(160, baseY));
+      return carveCaveTunnel(left, right, startY, 1);
+    });
+
+    // Carve vertical connectors at several points so the three main
+    // winding routes are physically joined into one cave network.
+    for (const routePair of [[0, 1], [1, 2]]) {
+      for (let link = 0; link < 5; link++) {
+        const x = left + 12 + Math.floor(Math.random() * Math.max(1, right - left - 24));
+        const offset = x - left;
+        const fromY = routes[routePair[0]][offset];
+        const toY = routes[routePair[1]][offset];
+        if (!Number.isFinite(fromY) || !Number.isFinite(toY)) continue;
+        const stepY = fromY <= toY ? 1 : -1;
+        for (let y = fromY; stepY > 0 ? y <= toY : y >= toY; y += stepY) {
+          carveCaveCircle(x, y, 1);
+        }
+      }
+    }
+
+    // Smaller side passages and occasional chambers branch off the network.
+    for (let branch = 0; branch < 10; branch++) {
+      const bx = left + 8 + Math.floor(Math.random() * Math.max(1, right - left - 16));
+      const by = 55 + Math.floor(Math.random() * 95);
+      const length = 10 + Math.floor(Math.random() * 20);
+      let x = bx, y = by;
+      for (let n = 0; n < length; n++) {
+        carveCaveCircle(x, y, Math.random() < 0.16 ? 2 : 1);
+        x += Math.floor(Math.random() * 3) - 1;
+        y += Math.random() < 0.5 ? -1 : 1;
+        x = Math.max(left + 2, Math.min(right - 2, x));
+        y = Math.max(45, Math.min(168, y));
+      }
+      if (branch % 3 === 0) carveCaveCircle(bx, by, 4);
+    }
+  }
+}
+
+generateCaveSystems();
+
+// ======================================================
 // ORE GENERATION
 // ======================================================
 
@@ -911,7 +1003,7 @@ function savePlayerInventory(player, key) {
   accounts[key].state = {
     ...oldState,
     inventorySlots: cleanSlots(player.inventorySlots, 27),
-    hotbar: cleanSlots(player.hotbar, 8),
+    hotbar: cleanSlots(player.hotbar, 9),
     crownEquipped: player.crownEquipped === true
   };
 
@@ -961,7 +1053,7 @@ io.on("connection", socket => {
 
     // Only the authenticated owner account receives the immortal crown.
     saved.inventorySlots = cleanSlots(saved.inventorySlots, 27);
-    saved.hotbar = cleanSlots(saved.hotbar, 8);
+    saved.hotbar = cleanSlots(saved.hotbar, 9);
     if (admin) {
       const ownsCrown = [...saved.inventorySlots, ...saved.hotbar]
         .some(stack => stack && stack.item === "admin_crown");
@@ -1051,7 +1143,7 @@ io.on("connection", socket => {
       facing: 1,
       look,
       hp: 100,
-      hotbar: cleanSlots(saved.hotbar, 8).map(stack => key !== "ant_king" && stack?.item === "ruby_chest" ? null : stack),
+      hotbar: cleanSlots(saved.hotbar, 9).map(stack => key !== "ant_king" && stack?.item === "ruby_chest" ? null : stack),
       inventorySlots: cleanSlots(saved.inventorySlots, 27).map(stack => key !== "ant_king" && stack?.item === "ruby_chest" ? null : stack),
       isAdmin: admin,
       rubyChestGranted: saved.rubyChestGranted === true,
@@ -1328,7 +1420,7 @@ io.on("connection", socket => {
       account.state = {
         ...(account.state || {}),
         inventorySlots: cleanSlots(me.inventorySlots, 27),
-        hotbar: cleanSlots(me.hotbar, 8),
+        hotbar: cleanSlots(me.hotbar, 9),
         gear: { ...(account.state?.gear || {}), ...(me.gear || {}), crown: me.gear.crown },
         crownEquipped: me.crownEquipped
       };
@@ -1348,7 +1440,7 @@ io.on("connection", socket => {
 
     if (!me || !Array.isArray(value)) return;
 
-    me.hotbar = cleanSlots(value, 8);
+    me.hotbar = cleanSlots(value, 9);
   });
 
   // ----------------------------------------------------
@@ -2045,7 +2137,7 @@ io.on("connection", socket => {
         }
       }
       target.inventorySlots = Array(27).fill(null);
-      target.hotbar = Array(8).fill(null);
+      target.hotbar = Array(9).fill(null);
       target.gear = { helmet:null, chest:null, legs:null, boots:null, shield:null, crown:target.gear?.crown || null };
       target.crownEquipped = target.gear.crown === "admin_crown";
       for (const stack of loot) {
@@ -2289,7 +2381,7 @@ io.on("connection", socket => {
     }
 
     const safeInventory = cleanSlots(state.inventorySlots, 27).map(stack => key !== "ant_king" && stack?.item === "ruby_chest" ? null : stack);
-    const safeHotbar = cleanSlots(state.hotbar, 8).map(stack => key !== "ant_king" && stack?.item === "ruby_chest" ? null : stack);
+    const safeHotbar = cleanSlots(state.hotbar, 9).map(stack => key !== "ant_king" && stack?.item === "ruby_chest" ? null : stack);
     if (!isAdminAccount(key)) {
       for (const slots of [safeInventory, safeHotbar]) {
         for (let i = 0; i < slots.length; i++) {
@@ -2410,7 +2502,7 @@ io.on("connection", socket => {
         cleanSlots(me.inventorySlots, 27);
 
       accounts[key].state.hotbar =
-        cleanSlots(me.hotbar, 8);
+        cleanSlots(me.hotbar, 9);
 
       saveAccounts();
     }
