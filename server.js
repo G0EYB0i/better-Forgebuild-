@@ -228,28 +228,31 @@ function surfaceAt(x) {
   return base;
 }
 
+function noxSurfaceAt(x) {
+  return 216 + Math.floor(
+    Math.sin(x * 0.047) * 5 +
+    Math.sin(x * 0.019) * 4 +
+    Math.sin(x * 0.113) * 2
+  );
+}
+
 function generateWorld() {
   return Array.from({ length: H }, (_, y) =>
     Array.from({ length: W }, (_, x) => {
       const surface = surfaceAt(x);
       const biome = biomeAt(x);
-      // Four Ultra Chromium barrier rows, followed by exactly 50 empty rows.
-      // The empty gap is y=180..229; Noxumbria starts at y=230.
-      if (y >= 180 && y < 230) return 0;
-      if (y === 230) {
-        const pool = Math.sin(x * 0.071) + Math.sin(x * 0.019) > 1.65;
-        if (pool) return 38;
-        if (Math.random() < 0.055) return 39;
-        return 36;
-      }
-      if (y > 230) {
-        if (Math.random() < 0.035) return 38;
-        if (Math.random() < 0.075) return 39;
+      // Three Ultra Chromium rows, then exactly 30 empty rows.
+      // Ultra Chromium occupies Y=176..178; the gap is Y=179..208.
+      if (y >= 179 && y < 209) return 0;
+      if (y >= 209) {
+        const noxSurface = noxSurfaceAt(x);
+        if (y < noxSurface) return 0;
+        if (y === noxSurface) return 36;
         return 37;
       }
       if (y < surface) return 0;
       if (y === surface) return biome === "cold" ? 23 : biome === "warm" ? 24 : biome === "jungle" ? 26 : biome === "savanna" ? 27 : 1;
-      if (y >= 176 && y < 180) return 35;
+      if (y >= 176 && y < 179) return 35;
       if (y >= 175) return 5;
       const depth = y - surface;
       if (biome === "cold" && depth <= 2 && Math.random() < 0.62) return 2;
@@ -273,19 +276,55 @@ function generateWorld() {
 }
 const world = generateWorld();
 
-// Noxumbria contains sealed purple-rock caverns with occasional red poison pools.
-for (let cx = 34; cx < W - 20; cx += 58 + Math.floor(Math.random() * 42)) {
-  const cy = 247 + Math.floor(Math.random() * 34);
-  const rx = 9 + Math.floor(Math.random() * 9);
-  const ry = 4 + Math.floor(Math.random() * 5);
+// Larger Noxumbria caverns are carved into the hilly underground.
+for (let cx = 34; cx < W - 20; cx += 70 + Math.floor(Math.random() * 52)) {
+  const cy = 250 + Math.floor(Math.random() * 30);
+  const rx = 13 + Math.floor(Math.random() * 12);
+  const ry = 6 + Math.floor(Math.random() * 7);
   for (let y = cy - ry; y <= cy + ry; y++) {
     for (let x = cx - rx; x <= cx + rx; x++) {
-      if (y < 240 || y >= H - 2 || Math.hypot((x - cx) / rx, (y - cy) / ry) > 1) continue;
-      if ([37, 39].includes(world[y]?.[x])) world[y][x] = 0;
+      if (y < noxSurfaceAt(x) + 5 || y >= H - 2 || Math.hypot((x - cx) / rx, (y - cy) / ry) > 1) continue;
+      if (world[y]?.[x] === 37) world[y][x] = 0;
     }
   }
-  for (let x = cx - Math.floor(rx * 0.55); x <= cx + Math.floor(rx * 0.55); x++) {
-    if (world[cy + ry]?.[x] === 37 && Math.random() < 0.7) world[cy + ry][x] = 38;
+}
+
+// Broad, finite poison-water pools sit in shallow surface basins only.
+// No red water is randomly scattered through underground rock.
+for (let cx = 45 + Math.floor(Math.random() * 35); cx < W - 25; cx += 115 + Math.floor(Math.random() * 105)) {
+  const halfWidth = 5 + Math.floor(Math.random() * 8);
+  const poolDepth = 2 + Math.floor(Math.random() * 3);
+  const poolTop = Math.max(...Array.from({length: halfWidth * 2 + 1}, (_,i) => noxSurfaceAt(cx-halfWidth+i)));
+  for (let x = cx-halfWidth; x <= cx+halfWidth; x++) {
+    const edge = Math.abs(x-cx) / halfWidth;
+    const depth = Math.max(1, Math.round(poolDepth * (1-edge*edge)));
+    const groundY = noxSurfaceAt(x);
+    for (let y = groundY-depth+1; y <= groundY; y++) {
+      if (world[y]?.[x] === 37) world[y][x] = 0;
+    }
+    for (let y = poolTop-depth+1; y <= poolTop; y++) {
+      if (y >= noxSurfaceAt(x)-depth && y < noxSurfaceAt(x) && world[y]?.[x] === 0) world[y][x] = 38;
+    }
+    const floorY = Math.max(poolTop, groundY-depth+1);
+    if (world[floorY]?.[x] === 0) world[floorY][x] = 37;
+  }
+}
+
+// Rare black Spore patches appear only on the surface, in separated
+// 30-block-wide regions rather than throughout the underground.
+for (let groupX = 35 + Math.floor(Math.random()*35); groupX < W-30; groupX += 145 + Math.floor(Math.random()*125)) {
+  const groupWidth = 30;
+  let x = groupX + Math.floor(Math.random()*8);
+  const end = Math.min(W-2, groupX+groupWidth);
+  while (x < end) {
+    if (Math.random() < 0.24) {
+      const patchLength = 2 + Math.floor(Math.random()*5);
+      for (let px=x; px<Math.min(end,x+patchLength); px++) {
+        const sy=noxSurfaceAt(px);
+        if (world[sy]?.[px] === 36) world[sy][px]=39;
+      }
+      x += patchLength;
+    } else x++;
   }
 }
 
@@ -898,8 +937,9 @@ generateTrees();
 // Noxumbria trees grow on its blue ground and yield heat-resistant wood.
 for (let x = 5; x < W - 5; x += 12 + Math.floor(Math.random() * 15)) {
   if (Math.random() > 0.72) continue;
-  if (world[230]?.[x] !== 36) continue;
-  const tree = createTree(x, 230, 3);
+  const noxY = noxSurfaceAt(x);
+  if (world[noxY]?.[x] !== 36) continue;
+  const tree = createTree(x, noxY, 3);
   tree.type = Math.random() < 0.5 ? "nox_red" : "nox_blue";
   tree.woodItem = "fire_res_wood";
   trees.push(tree);
@@ -2328,7 +2368,7 @@ io.on("connection", socket => {
   // lethal without a complete Chrōma set; red poison water damages everyone.
   socket.on("noxumbria:hazard", () => {
     const me = players[socket.id];
-    if (!me || me.y < 230 * TILE) return;
+    if (!me || me.y < 209 * TILE) return;
     if (!me.noxumbriaDiscovered) {
       me.noxumbriaDiscovered = true;
       const account = accounts[socket.accountKey];
