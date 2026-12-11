@@ -242,9 +242,9 @@ function generateWorld() {
     Array.from({ length: W }, (_, x) => {
       const surface = surfaceAt(x);
       const biome = biomeAt(x);
-      // Five Ultra Chromium rows (Y=139..143), then 40 empty rows (144..183).
-      // The former unbreakable barrier row is now breakable Ultra Chromium.
-      if (y >= 144 && y < 184) return 0;
+      // Preserve the full overworld depth. Ultra Chromium remains at Y=174..178,
+      // followed by a short five-block transition gap before Noxumbria.
+      if (y >= 179 && y < 184) return 0;
       if (y >= 184) {
         const noxSurface = noxSurfaceAt(x);
         if (y < noxSurface) return 0;
@@ -256,7 +256,7 @@ function generateWorld() {
       }
       if (y < surface) return 0;
       if (y === surface) return biome === "cold" ? 23 : biome === "warm" ? 24 : biome === "jungle" ? 26 : biome === "savanna" ? 27 : 1;
-      if (y >= 139 && y < 144) return 35;
+      if (y >= 174 && y < 179) return 35;
       if (y >= 179) return 5;
       const depth = y - surface;
       if (biome === "cold" && depth <= 2 && Math.random() < 0.62) return 2;
@@ -360,7 +360,7 @@ function carveCaveCircle(cx, cy, radius) {
   const r = Math.max(1, radius);
   for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) {
     for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
-      if (x <= 1 || x >= W - 2 || y <= 35 || y >= 139) continue;
+      if (x <= 1 || x >= W - 2 || y <= 35 || y >= 174) continue;
       if (Math.hypot(x - cx, y - cy) > r) continue;
       const tile = world[y]?.[x];
       if ([1,2,3,19,23,24,26,27].includes(tile)) world[y][x] = 0;
