@@ -532,6 +532,32 @@ const players = Object.create(null);
 const drops = [];
 const structures = Object.create(null);
 
+// Shared world clock: 15 minutes of day followed by 15 minutes of night.
+const WORLD_PHASE_MS = 15 * 60 * 1000;
+let worldPhase = "day";
+let worldPhaseStartedAt = Date.now();
+let worldPhaseEndsAt = worldPhaseStartedAt + WORLD_PHASE_MS;
+let worldPhaseTimer = null;
+function publishWorldTime() {
+  io.emit("world:time", {
+    phase: worldPhase,
+    startedAt: worldPhaseStartedAt,
+    endsAt: worldPhaseEndsAt
+  });
+}
+function setWorldPhase(phase) {
+  worldPhase = phase === "night" ? "night" : "day";
+  worldPhaseStartedAt = Date.now();
+  worldPhaseEndsAt = worldPhaseStartedAt + WORLD_PHASE_MS;
+  if (worldPhaseTimer) clearTimeout(worldPhaseTimer);
+  publishWorldTime();
+  worldPhaseTimer = setTimeout(() => {
+    setWorldPhase(worldPhase === "day" ? "night" : "day");
+  }, WORLD_PHASE_MS);
+  if (typeof worldPhaseTimer.unref === "function") worldPhaseTimer.unref();
+}
+setWorldPhase("day");
+
 const clamp = (n, a, b) =>
   Math.max(a, Math.min(b, n));
 
@@ -1173,7 +1199,8 @@ io.on("connection", socket => {
       H,
       savedState: saved,
       isAdmin: admin,
-      crownEquipped: player.crownEquipped
+      crownEquipped: player.crownEquipped,
+      worldTime: { phase: worldPhase, startedAt: worldPhaseStartedAt, endsAt: worldPhaseEndsAt }
     });
 
     socket.emit("chat:history", chatHistory);
@@ -1235,7 +1262,13 @@ io.on("connection", socket => {
     const command = (args.shift() || "").toLowerCase();
 
     if (command === "help") {
-      tell("Admin commands: /give <item> [amount], /craft or /craftall, /fly, /noclip, /ores, /tp <player|x y>, /tphere <player>, /tpspawn, /kick <username>, /ban <username>, /unban <username>");
+      tell("Admin commands: /give <item> [amount], /craft or /craftall, /fly, /noclip, /ores, /day, /night, /tp <player|x y>, /tphere <player>, /tpspawn, /kick <username>, /ban <username>, /unban <username>");
+      return;
+    }
+
+    if (command === "day" || command === "night") {
+      setWorldPhase(command);
+      tell("World time set to " + command + ". The next cycle change is in 15 minutes.");
       return;
     }
 
