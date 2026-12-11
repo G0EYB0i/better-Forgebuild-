@@ -2087,7 +2087,13 @@ ctx.clearRect(0,0,w,h);
   else if(biome<4){sky.addColorStop(0,"#4b9b69");sky.addColorStop(1,"#b6d58b");}
   else{sky.addColorStop(0,"#d6a85f");sky.addColorStop(1,"#f1d89a");}
   ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
-  if(me&&me.y>=209*TILE){ctx.fillStyle="#e52b43";ctx.fillRect(0,0,w,h);}
+  // The overworld-to-Nox sky transition is at world Y=188, above the
+  // Ultra Chromium barrier and the 30-block empty descent gap.
+  if(me&&me.y>=188*TILE){
+    const noxSky=ctx.createLinearGradient(0,0,0,h);
+    noxSky.addColorStop(0,"#8f071d");noxSky.addColorStop(0.55,"#d71935");noxSky.addColorStop(1,"#f0444b");
+    ctx.fillStyle=noxSky;ctx.fillRect(0,0,w,h);
+  }
 }
 
 const sx=Math.max(0,Math.floor(camera.x/TILE));
@@ -2228,7 +2234,29 @@ else{ctx.fillRect(px+5,py+10,2,2);ctx.fillRect(px+10,py+10,2,2);}
 ctx.fillStyle=shirt;ctx.fillRect(px+2,py+16,20,9);ctx.fillRect(px,py+17,4,9);ctx.fillRect(px+20,py+17,4,9);
 const pg=p.gear||{};
 const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43cbd6",emerald:"#35a96c",vesperite:"#171321",chroma:"#303943",ruby:"#d52c58"})[String(id||"").split("_")[0]]||"#986333";
- const armorVeins=(id,x,y,w,h)=>{const v=String(id||"");if(v.startsWith("vesperite_")){ctx.fillStyle="#08060d";ctx.fillRect(x+1,y+1,Math.max(2,w*.24),Math.max(2,h*.32));ctx.fillRect(x+w*.42,y+h*.48,Math.max(2,w*.12),Math.max(2,h*.3));ctx.fillRect(x+w*.72,y+h*.18,Math.max(2,w*.13),Math.max(2,h*.34));ctx.fillStyle="#30213f";ctx.fillRect(x+w*.18,y+h*.22,Math.max(2,w*.18),Math.max(2,h*.18));ctx.fillRect(x+w*.58,y+h*.68,Math.max(2,w*.2),Math.max(2,h*.16));ctx.fillStyle="#68458d";ctx.fillRect(x+w*.25,y+h*.38,Math.max(2,w*.18),Math.max(2,h*.18));ctx.fillRect(x+w*.48,y+h*.2,Math.max(2,w*.12),Math.max(2,h*.28));ctx.fillRect(x+w*.68,y+h*.55,Math.max(2,w*.2),Math.max(2,h*.17));ctx.fillStyle="#a985d2";ctx.fillRect(x+w*.36,y+h*.16,Math.max(1,w*.1),Math.max(2,h*.2));ctx.fillRect(x+w*.78,y+h*.36,Math.max(1,w*.1),Math.max(2,h*.2));ctx.fillStyle="#e0d1f4";ctx.fillRect(x+w*.43,y+h*.12,Math.max(1,w*.08),1);ctx.fillRect(x+w*.82,y+h*.7,Math.max(1,w*.08),1);}else if(v.startsWith("chroma_")){ctx.fillStyle="#07090d";ctx.fillRect(x+1,y+1,Math.max(2,w*.2),Math.max(2,h*.25));ctx.fillRect(x+w*.42,y+h*.5,Math.max(2,w*.16),Math.max(2,h*.25));ctx.fillRect(x+w*.76,y+h*.2,Math.max(2,w*.16),Math.max(2,h*.25));ctx.fillStyle="#46515d";ctx.fillRect(x+w*.2,y+h*.2,Math.max(2,w*.2),Math.max(2,h*.2));ctx.fillRect(x+w*.6,y+h*.68,Math.max(2,w*.2),Math.max(2,h*.18));ctx.fillStyle="#9c293d";ctx.fillRect(x+w*.34,y+h*.16,Math.max(2,w*.1),Math.max(2,h*.3));ctx.fillRect(x+w*.56,y+h*.44,Math.max(2,w*.12),Math.max(2,h*.2));ctx.fillStyle="#286b9d";ctx.fillRect(x+w*.12,y+h*.48,Math.max(2,w*.12),Math.max(2,h*.24));ctx.fillRect(x+w*.72,y+h*.62,Math.max(2,w*.12),Math.max(2,h*.2));ctx.fillStyle="#c5ced7";ctx.fillRect(x+w*.48,y+h*.12,Math.max(2,w*.16),1);ctx.fillRect(x+w*.82,y+h*.42,Math.max(1,w*.08),Math.max(2,h*.18));}};
+ const armorVeins=(id,x,y,w,h)=>{
+   const v=String(id||"");
+   if(v.startsWith("vesperite_")){
+     // Near-black forged plates with branching violet crystal seams.
+     ctx.fillStyle="#08060d";ctx.fillRect(x,y,w,h);
+     ctx.fillStyle="#21182d";ctx.fillRect(x+1,y+1,Math.max(2,w*.42),Math.max(2,h*.34));ctx.fillRect(x+w*.52,y+h*.55,Math.max(2,w*.42),Math.max(2,h*.35));
+     ctx.fillStyle="#39264f";ctx.fillRect(x+w*.18,y+h*.34,Math.max(2,w*.28),Math.max(2,h*.22));
+     ctx.strokeStyle="#68458d";ctx.lineWidth=Math.max(1,Math.min(2,w*.075));ctx.beginPath();
+     ctx.moveTo(x+w*.12,y+h*.82);ctx.lineTo(x+w*.32,y+h*.55);ctx.lineTo(x+w*.43,y+h*.28);ctx.lineTo(x+w*.68,y+h*.12);
+     ctx.moveTo(x+w*.43,y+h*.28);ctx.lineTo(x+w*.58,y+h*.43);ctx.lineTo(x+w*.84,y+h*.35);
+     ctx.moveTo(x+w*.32,y+h*.55);ctx.lineTo(x+w*.16,y+h*.38);ctx.stroke();
+     ctx.strokeStyle="#b68be3";ctx.lineWidth=Math.max(1,w*.035);ctx.beginPath();ctx.moveTo(x+w*.2,y+h*.73);ctx.lineTo(x+w*.38,y+h*.51);ctx.lineTo(x+w*.47,y+h*.3);ctx.stroke();
+     ctx.fillStyle="#e0d1f4";ctx.fillRect(x+w*.65,y+h*.1,Math.max(1,w*.09),Math.max(1,h*.12));
+   }else if(v.startsWith("chroma_")){
+     // Layered gunmetal with distinct red and blue branching mineral channels.
+     ctx.fillStyle="#090d12";ctx.fillRect(x,y,w,h);
+     ctx.fillStyle="#303b46";ctx.fillRect(x+1,y+1,Math.max(2,w*.38),Math.max(2,h*.34));ctx.fillRect(x+w*.55,y+h*.52,Math.max(2,w*.4),Math.max(2,h*.38));
+     ctx.fillStyle="#596775";ctx.fillRect(x+w*.24,y+h*.24,Math.max(2,w*.3),Math.max(2,h*.24));
+     ctx.strokeStyle="#a52d45";ctx.lineWidth=Math.max(1,Math.min(2,w*.07));ctx.beginPath();ctx.moveTo(x+w*.12,y+h*.18);ctx.lineTo(x+w*.34,y+h*.42);ctx.lineTo(x+w*.47,y+h*.7);ctx.lineTo(x+w*.78,y+h*.82);ctx.moveTo(x+w*.34,y+h*.42);ctx.lineTo(x+w*.52,y+h*.2);ctx.stroke();
+     ctx.strokeStyle="#347fb4";ctx.lineWidth=Math.max(1,w*.065);ctx.beginPath();ctx.moveTo(x+w*.84,y+h*.12);ctx.lineTo(x+w*.66,y+h*.34);ctx.lineTo(x+w*.55,y+h*.58);ctx.lineTo(x+w*.25,y+h*.78);ctx.moveTo(x+w*.66,y+h*.34);ctx.lineTo(x+w*.42,y+h*.2);ctx.stroke();
+     ctx.fillStyle="#d1dbe3";ctx.fillRect(x+w*.48,y+h*.08,Math.max(1,w*.18),Math.max(1,h*.1));ctx.fillRect(x+w*.78,y+h*.68,Math.max(1,w*.1),Math.max(1,h*.12));
+   }
+ };
 if(pg.chest){
  ctx.fillStyle=armorColor(pg.chest);ctx.fillRect(px+2,py+15,20,11);armorVeins(pg.chest,px+2,py+15,20,11);
  // Shoulder caps and plated forearms make the equipped rare sets stand out on the full character.
@@ -2283,7 +2311,7 @@ if(lightingCtx){
     // Combine it with depth darkness so caves become even darker at night.
     const nightDarkness=worldPhase==="night"?0.78:0;
     const inNoxumbria=worldY>=209;
-    const darkness=inNoxumbria?0.035:1-(1-depthDarkness)*(1-nightDarkness);
+    const darkness=inNoxumbria?0.015:1-(1-depthDarkness)*(1-nightDarkness);
     if(darkness>0){lx.fillStyle=`rgba(0,0,0,${darkness})`;lx.fillRect(0,py,w,7);}
   }
   lx.globalCompositeOperation="destination-out";
