@@ -366,83 +366,49 @@ generateCaveSystems();
 // ======================================================
 
 function decorateUnderground() {
+  // Deposit counts are intentionally much higher so mining feels rewarding
+  // across the full 1,000-block world. Each deposit remains a small cluster.
   const veins = [
-    { tile: 10, minY: 20, maxY: 40, count: 55 },
-    { tile: 4, minY: 30, maxY: 50, count: 36 },
-    { tile: 11, minY: 30, maxY: 100, count: 42 },
-    { tile: 12, minY: 60, maxY: 90, count: 28 },
-    { tile: 13, minY: 100, maxY: 120, count: 20 },
-    { tile: 14, minY: 120, maxY: 169, count: 24 },
+    { tile: 10, minY: 20, maxY: 40, count: 165 },  // coal
+    { tile: 4, minY: 30, maxY: 50, count: 110 },   // copper
+    { tile: 11, minY: 30, maxY: 100, count: 130 }, // iron
+    { tile: 12, minY: 60, maxY: 90, count: 85 },   // gold
+    { tile: 13, minY: 100, maxY: 120, count: 65 }, // diamond
+    { tile: 14, minY: 120, maxY: 169, count: 75 }, // emerald
   ];
 
   for (const vein of veins) {
     for (let n = 0; n < vein.count; n++) {
-      const startX =
-        2 + Math.floor(Math.random() * (W - 4));
-
-      const startY =
-        vein.minY +
-        Math.floor(
-          Math.random() * (vein.maxY - vein.minY + 1)
-        );
-
-      const targetSize =
-        5 + Math.floor(Math.random() * 3);
-
+      const targetSize = 7 + Math.floor(Math.random() * 5);
       const placedCells = [];
       const key = (x, y) => `${x},${y}`;
       const used = new Set();
 
       const canReplace = (x, y) =>
-        x > 0 &&
-        x < W - 1 &&
-        y >= vein.minY &&
-        y <= vein.maxY &&
-        (
-          world[y][x] === 2 ||
-          world[y][x] === 3 ||
-          world[y][x] === 19
-        );
+        x > 0 && x < W - 1 &&
+        y >= vein.minY && y <= vein.maxY &&
+        (world[y]?.[x] === 2 || world[y]?.[x] === 3 || world[y]?.[x] === 19);
 
-      if (!canReplace(startX, startY)) continue;
+      // Retry start positions: cave openings and existing deposits should not
+      // silently erase most of the requested veins.
+      let startX = -1, startY = -1;
+      for (let pick = 0; pick < 45; pick++) {
+        const x = 2 + Math.floor(Math.random() * (W - 4));
+        const y = vein.minY + Math.floor(Math.random() * (vein.maxY - vein.minY + 1));
+        if (canReplace(x, y)) { startX = x; startY = y; break; }
+      }
+      if (startX < 0) continue;
 
       world[startY][startX] = vein.tile;
       placedCells.push([startX, startY]);
       used.add(key(startX, startY));
-
       let attempts = 0;
-
-      while (
-        placedCells.length < targetSize &&
-        attempts++ < 100
-      ) {
-        const [baseX, baseY] =
-          placedCells[
-            Math.floor(Math.random() * placedCells.length)
-          ];
-
-        const dirs = [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-          [1, 1],
-          [-1, 1],
-          [1, -1],
-          [-1, -1]
-        ];
-
-        const [dx, dy] =
-          dirs[Math.floor(Math.random() * dirs.length)];
-
-        const x = baseX + dx;
-        const y = baseY + dy;
-        const cellKey = key(x, y);
-
-        if (used.has(cellKey) || !canReplace(x, y)) {
-          continue;
-        }
-
+      while (placedCells.length < targetSize && attempts++ < 240) {
+        const [baseX, baseY] = placedCells[Math.floor(Math.random() * placedCells.length)];
+        const dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+        const [dx, dy] = dirs[Math.floor(Math.random() * dirs.length)];
+        const x = baseX + dx, y = baseY + dy, cellKey = key(x, y);
+        if (used.has(cellKey) || !canReplace(x, y)) continue;
         world[y][x] = vein.tile;
         used.add(cellKey);
         placedCells.push([x, y]);
@@ -453,7 +419,7 @@ function decorateUnderground() {
   // Amethyst spawns as isolated single-block deposits, never multi-block veins.
   let amethystPlaced = 0;
   let amethystAttempts = 0;
-  while (amethystPlaced < 42 && amethystAttempts++ < 12000) {
+  while (amethystPlaced < 135 && amethystAttempts++ < 45000) {
     const x = 2 + Math.floor(Math.random() * (W - 4));
     const y = 120 + Math.floor(Math.random() * 54);
     if (![3, 19].includes(world[y]?.[x])) continue;
@@ -464,23 +430,7 @@ function decorateUnderground() {
     amethystPlaced++;
   }
 
-  // Vesperite appears as rare, isolated single-block deposits rather than clusters.
-  let vesperitePlaced = 0;
-  let vesperiteAttempts = 0;
-  while (vesperitePlaced < 20 && vesperiteAttempts++ < 5000) {
-    const x = 2 + Math.floor(Math.random() * (W - 4));
-    const y = 145 + Math.floor(Math.random() * 30);
-    if (![2, 3, 19].includes(world[y]?.[x])) continue;
-    let nearAnother = false;
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if (world[y + dy]?.[x + dx] === 33) nearAnother = true;
-      }
-    }
-    if (nearAnother) continue;
-    world[y][x] = 33;
-    vesperitePlaced++;
-  }
+// Vesperite is craft-only and is never generated naturally.
 
   for (let n = 0; n < 8; n++) {
     const cx =
