@@ -233,21 +233,23 @@ function generateWorld() {
     Array.from({ length: W }, (_, x) => {
       const surface = surfaceAt(x);
       const biome = biomeAt(x);
-      if (y >= 230 && y < 234) return 0;
-      if (y === 234) {
+      // Four Ultra Chromium barrier rows, followed by exactly 50 empty rows.
+      // The empty gap is y=180..229; Noxumbria starts at y=230.
+      if (y >= 180 && y < 230) return 0;
+      if (y === 230) {
         const pool = Math.sin(x * 0.071) + Math.sin(x * 0.019) > 1.65;
         if (pool) return 38;
         if (Math.random() < 0.055) return 39;
         return 36;
       }
-      if (y > 234) {
+      if (y > 230) {
         if (Math.random() < 0.035) return 38;
         if (Math.random() < 0.075) return 39;
         return 37;
       }
       if (y < surface) return 0;
       if (y === surface) return biome === "cold" ? 23 : biome === "warm" ? 24 : biome === "jungle" ? 26 : biome === "savanna" ? 27 : 1;
-      if (y >= 176) return 35;
+      if (y >= 176 && y < 180) return 35;
       if (y >= 175) return 5;
       const depth = y - surface;
       if (biome === "cold" && depth <= 2 && Math.random() < 0.62) return 2;
@@ -628,6 +630,22 @@ const ITEM_IDS = new Set([
   "admin_crown"
 ]);
 
+function resolveGiveItem(raw) {
+  let key = String(raw || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  key = key.replace(/vestpirtie|vespirtie|vespertite/g, "vesperite").replace(/[\s-]+/g, "_");
+  const aliases = {
+    vesperite_pickaxe: "vesperite_pick", chroma_pickaxe: "chroma_pick",
+    vesperite_chestplate: "vesperite_chest", chroma_chestplate: "chroma_chest",
+    vesperite_leggings: "vesperite_legs", chroma_leggings: "chroma_legs",
+    vesperite_helmet: "vesperite_helmet", chroma_helmet: "chroma_helmet",
+    vesperite_boots: "vesperite_boots", chroma_boots: "chroma_boots",
+    vesperite_mace: "mace", vesperite_ore: "vesperite_ore",
+    vesperite_ingot: "vesperite_ingot", chroma_ingot: "chroma_ingot",
+    chroma_sword: "chroma_sword", vesperite_sword: "vesperite_sword"
+  };
+  return aliases[key] || key;
+}
+
 function cleanStack(value) {
   if (!value || typeof value !== "object") return null;
   // Migrate saved Hollow Cores into the replacement Amethyst item.
@@ -880,8 +898,8 @@ generateTrees();
 // Noxumbria trees grow on its blue ground and yield heat-resistant wood.
 for (let x = 5; x < W - 5; x += 12 + Math.floor(Math.random() * 15)) {
   if (Math.random() > 0.72) continue;
-  if (world[234]?.[x] !== 36) continue;
-  const tree = createTree(x, 234, 3);
+  if (world[230]?.[x] !== 36) continue;
+  const tree = createTree(x, 230, 3);
   tree.type = Math.random() < 0.5 ? "nox_red" : "nox_blue";
   tree.woodItem = "fire_res_wood";
   trees.push(tree);
@@ -1422,8 +1440,8 @@ io.on("connection", socket => {
       if (args.length > 1 && /^\d+$/.test(String(args[args.length - 1]))) {
         amount = clamp(Math.floor(Number(args.pop()) || 1), 1, 64);
       }
-      const rawItem = args.join(" ").trim().toLowerCase();
-      const item = rawItem.replace(/[\s-]+/g, "_");
+      const rawItem = args.join(" ").trim();
+      const item = resolveGiveItem(rawItem);
       if (!ITEM_IDS.has(item)) {
         tell("Unknown item: " + item);
         socket.emit("admin:result", { ok: false, message: "Unknown item: " + item });
