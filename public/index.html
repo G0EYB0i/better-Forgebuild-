@@ -238,6 +238,7 @@ const MAX_STACK=64;
 let world=[],players={},drops=[],structures={},trees=[],berryBushes=[],animals=[],animalTargets={},skyCrystals=[];
 let miniMapCanvas=null, miniMapDirty=true;
 let lightingCanvas=null, lightingCtx=null;
+let worldPhase="day", worldPhaseEndsAt=0;
 let me=null,myId=null;
 let camera={x:0,y:0};
 let keys={};
@@ -1192,6 +1193,7 @@ berryBushes=d.berryBushes||[];
 animals=d.animals||[];
 skyCrystals=d.skyCrystals||[];
 me=players[myId];
+if(d.worldTime){worldPhase=d.worldTime.phase==="night"?"night":"day";worldPhaseEndsAt=Number(d.worldTime.endsAt)||0;}
 if(!me){notify("Player data was not received");return;}
 isAdmin=!!(d.isAdmin||me.isAdmin);
 accountState=d.savedState||accountState||{};
@@ -1216,6 +1218,12 @@ socket.emit("move",{x:me.x,y:me.y,vx:0,vy:0,facing,look:appearance,gear});
 notify("Welcome to Forgebuild. Your adventure starts with nothing.");
 });
 
+socket.on("world:time",state=>{
+  if(!state)return;
+  worldPhase=state.phase==="night"?"night":"day";
+  worldPhaseEndsAt=Number(state.endsAt)||0;
+  notify(worldPhase==="night"?"Night has fallen.":"Day has begun.");
+});
 socket.on("playerJoin",p=>players[p.id]=p);
 socket.on("playerStun",d=>{if(d?.id===myId)notify("Stunned!");else if(players[d?.id])players[d.id].stunnedUntil=d.until;});
 socket.on("playerHealth",d=>{if(d?.id===myId){hp=Math.max(0,d.hp);document.querySelector("#hp").textContent=hp;const f=document.querySelector("#damageFlash");f.style.opacity=".32";setTimeout(()=>f.style.opacity="0",100);}else if(players[d?.id])players[d.id].hp=d.hp;});
@@ -2140,7 +2148,10 @@ if(lightingCtx){
   lx.clearRect(0,0,w,h);
   for(let py=0;py<h;py+=6){
     const worldY=(py+3+camera.y)/TILE;
-    const darkness=Math.max(0,Math.min(0.94,(worldY-34)/(140-34)*0.94));
+    const depthDarkness=Math.max(0,Math.min(0.94,(worldY-34)/(140-34)*0.94));
+    // Night adds darkness comparable to the depth lighting around Y=94.
+    const nightDarkness=worldPhase==="night"?0.53:0;
+    const darkness=1-(1-depthDarkness)*(1-nightDarkness);
     if(darkness>0){lx.fillStyle=`rgba(0,0,0,${darkness})`;lx.fillRect(0,py,w,7);}
   }
   lx.globalCompositeOperation="destination-out";
