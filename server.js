@@ -641,7 +641,7 @@ const ITEM_IDS = new Set([
   "obsidian", "crystal", "star_shard", "amethyst", "vesperite_ore", "vesperite_ingot", "greystone", "glass", "antitoxin_coating", "fire_res_wood", "nox_ground", "nox_stone", "nox_poison_water", "nox_spore", "ruby_chest",
   "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "ice", "sand", "torch",
   "wood_sword", "wood_pick", "wood_shovel", "mace", "thunder_hammer", "sky_gauntlet", "sky_potion", "shield",
-  "graysoul_scythe", "horn_quarterstaff", "death_maul", "assassin_kusarigama",
+  "graysoul_scythe", "horn_quarterstaff", "assassin_kusarigama",
   "wood_hoe", "wood_axe",
   "stone_pick", "copper_pick", "iron_pick", "gold_pick", "diamond_pick", "emerald_pick",
   "stone_shovel", "copper_shovel", "iron_shovel", "gold_shovel", "diamond_shovel", "emerald_shovel",
@@ -2431,9 +2431,9 @@ io.on("connection", socket => {
     if (!Number.isInteger(slot) || slot < 0 || slot >= 9) return;
     const selectedItem = me.hotbar?.[slot]?.item;
     const swords = ["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword","vesperite_sword"];
-    const weapons = [...swords,"mace","thunder_hammer","sky_gauntlet","graysoul_scythe","horn_quarterstaff","death_maul","assassin_kusarigama"];
+    const weapons = [...swords,"mace","thunder_hammer","sky_gauntlet","graysoul_scythe","horn_quarterstaff","assassin_kusarigama"];
     if (!weapons.includes(selectedItem)) return;
-    const cooldowns = {horn_quarterstaff:3000,death_maul:30000,graysoul_scythe:850,assassin_kusarigama:420,mace:2000,thunder_hammer:10000};
+    const cooldowns = {horn_quarterstaff:3000,graysoul_scythe:850,assassin_kusarigama:420,mace:2000,thunder_hammer:10000};
     const cooldown = cooldowns[selectedItem] || 420;
     me.weaponCooldowns ||= {};
     if (now - (me.weaponCooldowns[selectedItem] || 0) < cooldown) return;
@@ -2441,7 +2441,7 @@ io.on("connection", socket => {
     me.lastAttackAt = now;
     const facing = Number(p.facing) < 0 ? -1 : 1;
     const ox = me.x + 12, oy = me.y + 15;
-    const damageMap = {wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:19,diamond_sword:22,emerald_sword:26,vesperite_sword:34,mace:12,thunder_hammer:22,sky_gauntlet:18,graysoul_scythe:16,horn_quarterstaff:7,death_maul:20,assassin_kusarigama:16};
+    const damageMap = {wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:19,diamond_sword:22,emerald_sword:26,vesperite_sword:34,mace:12,thunder_hammer:22,sky_gauntlet:18,graysoul_scythe:16,horn_quarterstaff:7,assassin_kusarigama:16};
     let damage = damageMap[selectedItem] || 8;
     if (selectedItem === "mace") {
       const fallSpeed = Math.max(0, Number(me.vy) || 0);
