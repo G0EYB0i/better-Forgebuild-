@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Forgebuild — Multiplayer Sandbox</title>
 <style>
-.pixel-item{display:inline-block;width:24px;height:24px;image-rendering:pixelated;shape-rendering:crispEdges;vertical-align:middle;flex:none}
+.pixel-item{display:inline-block;width:30px;height:30px;image-rendering:pixelated;shape-rendering:crispEdges;vertical-align:middle;flex:none}
 
 *{box-sizing:border-box}
 body{margin:0;background:#101827;color:#e8f0ff;font:14px system-ui;overflow:hidden}
@@ -511,35 +511,41 @@ function pixelPattern(id){
    rect(6,1,5,3,c[3]);rect(3,4,10,7,c[1]);rect(5,11,6,3,c[0]);rect(7,4,3,5,c[2]);rect(4,6,2,3,c[2]);rect(10,6,2,3,c[3]);
  }else if(/_ore$/.test(v)||["coal","diamond","emerald","obsidian","crystal","star_shard"].includes(v)){
    rect(3,3,9,10,c[0]);rect(2,6,3,6,c[1]);rect(6,2,6,3,c[1]);rect(8,5,5,7,c[2]);rect(5,9,5,3,c[3]);
- }else if(v==="graysoul_scythe"){
-   // Graysoul Scythe: gravewood haft with a sweeping spectral crescent.
-   rect(6,7,2,8,"#38243e");rect(7,8,1,6,"#9b7042");rect(4,13,6,2,"#24182d");
-   rect(7,2,2,2,"#b9fff0");rect(9,1,3,2,"#9a78c4");rect(11,2,3,2,"#59416f");
-   rect(12,4,3,2,"#9a78c4");rect(10,6,4,2,"#b9fff0");rect(7,7,5,2,"#9a78c4");
-   rect(4,8,4,2,"#59416f");rect(3,7,3,2,"#b9fff0");rect(2,5,3,2,"#9a78c4");
-   rect(1,3,3,2,"#59416f");rect(2,1,3,2,"#b9fff0");rect(5,1,2,2,"#9a78c4");
-   rect(7,4,2,4,"#d8fff8");rect(8,5,3,1,"#b9fff0");
+  }else if(v==="graysoul_scythe"){
+   // Inventory icon: unmistakable hooked crescent blade, luminous inner edge, and wrapped Gravewood shaft.
+   rect(7,8,2,7,"#38243e");rect(8,10,1,5,"#9b7042");rect(6,14,4,1,"#24182d");
+   rect(5,7,5,2,"#38243e");rect(4,5,3,3,"#59416f");rect(2,3,4,3,"#9a78c4");
+   rect(1,1,4,3,"#59416f");rect(2,0,3,2,"#b9fff0");rect(5,1,3,2,"#9a78c4");
+   rect(8,2,3,2,"#59416f");rect(10,3,3,2,"#9a78c4");rect(11,5,3,2,"#59416f");
+   rect(10,7,4,2,"#9a78c4");rect(8,8,5,2,"#59416f");rect(6,9,5,2,"#21152f");
+   rect(3,2,2,2,"#b9fff0");rect(6,2,2,2,"#b9fff0");rect(9,4,2,2,"#b9fff0");
+   rect(12,6,2,2,"#b9fff0");rect(10,9,2,1,"#b9fff0");rect(7,11,2,2,"#c18a50");
  }else if(v==="horn_quarterstaff"){
-   // Horn Quarterstaff: long carved bone-and-wood pole, capped by twin curling horns.
-   rect(7,3,2,12,"#49301e");rect(6,5,1,8,"#9b7042");rect(9,7,1,6,"#9b7042");
-   rect(5,13,6,2,"#2d1c17");rect(6,11,4,2,"#e8d4a8");
-   rect(4,1,3,3,"#e8d4a8");rect(3,0,2,3,"#fff4d5");rect(2,2,2,3,"#c4a77b");
-   rect(9,1,3,3,"#e8d4a8");rect(11,0,2,3,"#fff4d5");rect(12,2,2,3,"#c4a77b");
-   rect(6,3,5,2,"#fff4d5");rect(7,6,2,2,"#d5b98c");
+   // Inventory icon: long upright staff with a clearly visible pair of ivory horns at its crown.
+   rect(7,4,2,11,"#49301e");rect(6,6,1,8,"#9b7042");rect(9,8,1,6,"#9b7042");
+   rect(6,14,4,2,"#2d1c17");rect(7,12,2,2,"#e8d4a8");rect(6,9,4,2,"#49301e");
+   rect(5,3,6,2,"#e8d4a8");rect(4,2,3,3,"#fff4d5");rect(3,0,3,3,"#e8d4a8");
+   rect(2,0,2,2,"#fff4d5");rect(2,2,2,3,"#c4a77b");rect(3,4,3,2,"#e8d4a8");
+   rect(9,2,3,3,"#fff4d5");rect(11,0,3,3,"#e8d4a8");rect(13,0,2,2,"#fff4d5");
+   rect(12,2,2,3,"#c4a77b");rect(10,4,3,2,"#e8d4a8");rect(7,5,2,2,"#fff4d5");
+   rect(6,7,1,2,"#d5b98c");rect(9,7,1,2,"#d5b98c");
  }else if(v==="death_maul"){
-   // Death Maul: oversized dark-metal hammer head with violet runes and a heavy haft.
-   rect(7,6,3,9,"#38243e");rect(8,8,1,6,"#9b7042");rect(6,14,5,2,"#17131f");
+   // Inventory icon: broad two-sided hammer head, central violet rune, and a long reinforced handle.
+   rect(7,7,2,8,"#38243e");rect(8,9,1,5,"#9b7042");rect(6,14,4,2,"#17131f");
    rect(2,2,12,6,"#17131f");rect(1,3,14,4,"#464052");rect(3,1,10,2,"#8e78ad");
-   rect(2,4,3,2,"#8e78ad");rect(11,4,3,2,"#8e78ad");rect(5,3,6,3,"#d9c5ff");
-   rect(6,4,4,2,"#c8faff");rect(4,6,8,2,"#30253d");rect(1,5,2,2,"#d9c5ff");rect(13,5,2,2,"#d9c5ff");
+   rect(0,4,3,3,"#17131f");rect(13,4,3,3,"#17131f");rect(1,3,2,1,"#d9c5ff");
+   rect(13,3,2,1,"#d9c5ff");rect(3,3,10,4,"#464052");rect(5,2,6,1,"#c8faff");
+   rect(5,4,6,2,"#8e78ad");rect(6,4,4,2,"#d9c5ff");rect(7,4,2,2,"#c8faff");
+   rect(3,7,3,1,"#17131f");rect(11,7,3,1,"#17131f");rect(7,8,2,2,"#8e78ad");
  }else if(v==="assassin_kusarigama"){
-   // Assassin Kusarigama: hooked crescent blade linked to a dark chain and wrapped grip.
-   rect(5,8,2,7,"#38243e");rect(4,12,4,2,"#9b7042");rect(6,6,2,3,"#49345f");
-   rect(7,6,2,2,"#9c6bd0");rect(9,4,2,2,"#9c6bd0");rect(11,2,3,2,"#c8faff");
-   rect(12,4,3,2,"#9c6bd0");rect(10,6,3,2,"#49345f");rect(8,7,3,2,"#171321");
-   rect(9,9,2,1,"#c8faff");rect(11,10,2,1,"#9c6bd0");rect(13,11,2,1,"#49345f");
-   rect(2,4,2,2,"#9c6bd0");rect(3,6,2,2,"#49345f");rect(4,8,2,2,"#9c6bd0");
- }else if(v==="mace"){
+   // Inventory icon: hooked sickle blade, visible chain links, and wrapped short grip.
+   rect(5,9,2,6,"#38243e");rect(4,13,4,2,"#9b7042");rect(6,7,2,3,"#49345f");
+   rect(7,5,3,2,"#49345f");rect(9,3,3,2,"#9c6bd0");rect(11,1,4,2,"#c8faff");
+   rect(13,3,3,2,"#9c6bd0");rect(12,5,3,2,"#49345f");rect(10,7,4,2,"#171321");
+   rect(8,8,4,2,"#9c6bd0");rect(7,6,2,2,"#c8faff");rect(10,4,2,1,"#c8faff");
+   rect(2,4,2,2,"#9c6bd0");rect(3,6,2,2,"#49345f");rect(2,8,2,2,"#9c6bd0");
+   rect(4,9,2,2,"#49345f");rect(3,11,2,2,"#9c6bd0");rect(6,11,1,1,"#c8faff");
+}else if(v==="mace"){
    // Vesperite Mace: luminous faceted head with a star-core and rune-like highlights.
    rect(7,7,2,8,c[0]);rect(5,5,6,3,c[1]);rect(3,1,10,5,c[1]);rect(5,0,6,2,c[2]);rect(2,3,12,2,c[2]);rect(6,2,4,3,c[3]);rect(4,5,2,2,c[2]);rect(10,5,2,2,c[2]);
  }else if(v==="thunder_hammer"){
