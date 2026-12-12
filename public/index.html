@@ -423,13 +423,14 @@ notify.timer=setTimeout(()=>n.style.opacity=0,2200);
 function itemName(id){return items[id]?.[1]||id}
 function itemPalette(id){
  const v=String(id||"");
- if(v==="chroma_ingot"||v.startsWith("chroma_")||v.startsWith("vesperite_")||v==="mace")return ["#164b36","#2da86b","#8be6a9","#d5ffe0"];
+ if(v==="chroma_ingot"||v.startsWith("chroma_"))return ["#090d12","#252d36","#46515d","#9eabb7"];
+ if(v.startsWith("vesperite_")||v==="mace")return ["#090710","#21182d","#39264f","#a985d2"];
  if(v==="ultra_chromium")return ["#090a10","#333548","#72748b","#c9d2e8"];
  if(v==="mollia")return ["#173b42","#368b83","#9af2d4","#f4ffda"];
  if(v==="amethyst")return ["#32105e","#8b45d5","#c995ff","#f4e5ff"];
  if(v==="vesperite_ore")return ["#24123d","#7140a8","#c46cff","#b8fff6"];
  if(v==="ruby_chest")return ["#57152a","#a51e45","#f04d72","#ffc2d2"];
- if(v==="mace")return ["#17204d","#5747a8","#b06cff","#7ffff0"];
+ 
  if(v==="thunder_hammer")return ["#173a78","#287fe8","#8cecff","#fff7a8"];
  if(v==="sky_gauntlet")return ["#4a185e","#c23ce8","#ff8bd8","#fff2ff"];
  if(v==="sky_potion")return ["#174b85","#22bde8","#9bfff5","#ffffff"];
@@ -484,7 +485,7 @@ function pixelPattern(id){
    rect(4,8,3,2,"#ff6d91");rect(6,10,2,2,"#ff9eb4");rect(10,4,2,2,"#ff9eb4");
    rect(2,9,2,3,"#8f102e");rect(12,9,2,3,"#8f102e");rect(4,13,8,1,"#4d091b");
  }else if(/_(helmet|chest|legs|boots)$/.test(v)){
-   if(v.endsWith("helmet")){rect(3,4,10,7,c[1]);rect(5,2,6,3,c[2]);rect(2,8,12,3,c[0]);rect(5,6,2,2,c[3]);}
+   if(v.endsWith("helmet")){rect(3,4,10,7,c[1]);rect(5,2,6,3,c[2]);rect(2,8,12,3,c[0]);rect(5,6,2,2,c[3]);if(v==="chroma_helmet"){rect(2,1,2,3,"#c52e3f");rect(12,1,2,3,"#287fc0");}}
    else if(v.endsWith("chest")){rect(3,3,10,10,c[1]);rect(1,4,3,5,c[0]);rect(12,4,3,5,c[0]);rect(6,4,4,6,c[2]);}
    else if(v.endsWith("legs")){rect(3,2,10,4,c[1]);rect(4,6,3,8,c[2]);rect(9,6,3,8,c[2]);rect(7,6,2,4,c[0]);}
    else {rect(3,5,4,7,c[1]);rect(9,5,4,7,c[1]);rect(2,11,5,3,c[2]);rect(9,11,5,3,c[2]);}
@@ -530,24 +531,23 @@ function pixelPattern(id){
  }
  // Material-wide texture reroll: preserve every item's silhouette, but give every
  // Vesperite/Chrōma icon its own dark, branching, high-contrast material finish.
- const isVesperite=false;
- const isChroma=false;
+ const isVesperite=v.startsWith("vesperite_")||v==="mace";
+ const isChroma=v.startsWith("chroma_");
  if(isVesperite||isChroma){
    let seed=0;for(let i=0;i<v.length;i++)seed=(seed*33+v.charCodeAt(i))>>>0;
    const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
    if(isVesperite){
-     const dark=["#05040a","#090710","#100b18"],metal=["#171321","#241b31","#30213f"],veins=["#50346f","#68458d","#8258ad"],bright=["#a985d2","#c3a1e8","#e0d1f4"];
+     const dark=["#05040a","#090710","#100b18"],metal=["#171321","#21182d","#30213f"],veins=["#17101f","#24182f","#39264f"],bright=["#68458d","#8258ad","#a985d2"];
      // Deep black plate shadows and irregular violet mineral seams.
      for(let n=0;n<10;n++){const x=1+Math.floor(rnd()*13),y=1+Math.floor(rnd()*13);rect(x,y,1+Math.floor(rnd()*3),1+Math.floor(rnd()*2),dark[Math.floor(rnd()*dark.length)]);}
      let x=2+Math.floor(rnd()*4),y=2+Math.floor(rnd()*4);
      for(let n=0;n<8;n++){const nx=Math.max(1,Math.min(14,x+(rnd()<.5?-1:1)*Math.ceil(rnd()*2)));const ny=Math.max(1,Math.min(14,y+Math.ceil(rnd()*2)));rect(x,y,2,2,veins[n%veins.length]);if(n%2===0)rect(nx,Math.max(1,ny-1),1,2,bright[Math.floor(rnd()*bright.length)]);x=nx;y=ny;}
      rect(5,4,2,1,metal[1]);rect(9,9,3,1,metal[2]);rect(3,12,2,1,bright[0]);
    }else{
-     const black=["#05070a","#090d12","#111820"],steel=["#252d36","#46515d","#687684"],silver=["#9eabb7","#c5ced7","#e2e8ed"],red=["#641a2b","#9c293d","#c34a5c"],blue=["#153b5d","#286b9d","#4c91bd"];
-     // Layered gunmetal plates, fractured seams, and branching red/blue veins.
+     const black=["#05070a","#090d12","#111820"],steel=["#171d24","#252d36","#303a45"],silver=["#687684","#82909c","#aab5bf"];
+     // Full dark gunmetal finish with only a few restrained metallic highlights.
      for(let n=0;n<12;n++){const x=1+Math.floor(rnd()*14),y=1+Math.floor(rnd()*14);rect(x,y,1+Math.floor(rnd()*3),1+Math.floor(rnd()*2),n%3===0?black[Math.floor(rnd()*black.length)]:steel[Math.floor(rnd()*steel.length)]);}
-     for(let branch=0;branch<2;branch++){let x=2+Math.floor(rnd()*4),y=2+Math.floor(rnd()*4);const vein=branch===0?red:blue;for(let n=0;n<7;n++){const nx=Math.max(1,Math.min(14,x+(rnd()<.5?-1:1)*Math.ceil(rnd()*2)));const ny=Math.max(1,Math.min(14,y+Math.ceil(rnd()*2)));rect(x,y,2,1,vein[n%vein.length]);if(n%2===0)rect(nx,ny,1,2,vein[(n+1)%vein.length]);x=nx;y=ny;}}
-     rect(4,3,3,1,silver[1]);rect(10,7,3,1,silver[0]);rect(7,12,2,1,silver[2]);
+     rect(4,3,2,1,silver[0]);rect(10,7,2,1,silver[1]);rect(7,12,2,1,silver[0]);
    }
  }
  return `<svg class="pixel-item" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">${r}</svg>`;
@@ -2232,10 +2232,10 @@ if(dir>0){ctx.fillRect(px+12,py+10,2,2);ctx.fillRect(px+17,py+10,2,2);}
 else{ctx.fillRect(px+5,py+10,2,2);ctx.fillRect(px+10,py+10,2,2);}
 ctx.fillStyle=shirt;ctx.fillRect(px+2,py+16,20,9);ctx.fillRect(px,py+17,4,9);ctx.fillRect(px+20,py+17,4,9);
 const pg=p.gear||{};
-const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43cbd6",emerald:"#35a96c",vesperite:"#35a96c",chroma:"#35a96c",ruby:"#d52c58"})[String(id||"").split("_")[0]]||"#986333";
+const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43cbd6",emerald:"#35a96c",vesperite:"#21182d",chroma:"#252d36",ruby:"#d52c58"})[String(id||"").split("_")[0]]||"#986333";
  const armorVeins=(id,x,y,w,h)=>{
    const v=String(id||"");
-   if(false && v.startsWith("vesperite_")){
+   if(v.startsWith("vesperite_")){
      // Near-black forged plates with branching violet crystal seams.
      ctx.fillStyle="#08060d";ctx.fillRect(x,y,w,h);
      ctx.fillStyle="#21182d";ctx.fillRect(x+1,y+1,Math.max(2,w*.42),Math.max(2,h*.34));ctx.fillRect(x+w*.52,y+h*.55,Math.max(2,w*.42),Math.max(2,h*.35));
@@ -2246,14 +2246,17 @@ const armorColor=id=>({wood:"#986333",iron:"#aeb9c4",gold:"#e5bd42",diamond:"#43
      ctx.moveTo(x+w*.32,y+h*.55);ctx.lineTo(x+w*.16,y+h*.38);ctx.stroke();
      ctx.strokeStyle="#b68be3";ctx.lineWidth=Math.max(1,w*.035);ctx.beginPath();ctx.moveTo(x+w*.2,y+h*.73);ctx.lineTo(x+w*.38,y+h*.51);ctx.lineTo(x+w*.47,y+h*.3);ctx.stroke();
      ctx.fillStyle="#e0d1f4";ctx.fillRect(x+w*.65,y+h*.1,Math.max(1,w*.09),Math.max(1,h*.12));
-   }else if(false && v.startsWith("chroma_")){
-     // Layered gunmetal with distinct red and blue branching mineral channels.
+   }else if(v.startsWith("chroma_")){
+     // Full dark-gray gunmetal armor; no colored body veins, only restrained highlights.
      ctx.fillStyle="#090d12";ctx.fillRect(x,y,w,h);
-     ctx.fillStyle="#303b46";ctx.fillRect(x+1,y+1,Math.max(2,w*.38),Math.max(2,h*.34));ctx.fillRect(x+w*.55,y+h*.52,Math.max(2,w*.4),Math.max(2,h*.38));
-     ctx.fillStyle="#596775";ctx.fillRect(x+w*.24,y+h*.24,Math.max(2,w*.3),Math.max(2,h*.24));
-     ctx.strokeStyle="#a52d45";ctx.lineWidth=Math.max(1,Math.min(2,w*.07));ctx.beginPath();ctx.moveTo(x+w*.12,y+h*.18);ctx.lineTo(x+w*.34,y+h*.42);ctx.lineTo(x+w*.47,y+h*.7);ctx.lineTo(x+w*.78,y+h*.82);ctx.moveTo(x+w*.34,y+h*.42);ctx.lineTo(x+w*.52,y+h*.2);ctx.stroke();
-     ctx.strokeStyle="#347fb4";ctx.lineWidth=Math.max(1,w*.065);ctx.beginPath();ctx.moveTo(x+w*.84,y+h*.12);ctx.lineTo(x+w*.66,y+h*.34);ctx.lineTo(x+w*.55,y+h*.58);ctx.lineTo(x+w*.25,y+h*.78);ctx.moveTo(x+w*.66,y+h*.34);ctx.lineTo(x+w*.42,y+h*.2);ctx.stroke();
-     ctx.fillStyle="#d1dbe3";ctx.fillRect(x+w*.48,y+h*.08,Math.max(1,w*.18),Math.max(1,h*.1));ctx.fillRect(x+w*.78,y+h*.68,Math.max(1,w*.1),Math.max(1,h*.12));
+     ctx.fillStyle="#252d36";ctx.fillRect(x+1,y+1,Math.max(2,w*.42),Math.max(2,h*.38));
+     ctx.fillStyle="#303a45";ctx.fillRect(x+w*.54,y+h*.52,Math.max(2,w*.4),Math.max(2,h*.36));
+     ctx.fillStyle="#82909c";ctx.fillRect(x+w*.22,y+h*.18,Math.max(1,w*.16),Math.max(1,h*.08));
+     ctx.fillStyle="#687684";ctx.fillRect(x+w*.72,y+h*.68,Math.max(1,w*.1),Math.max(1,h*.1));
+     if(v==="chroma_helmet"){
+       ctx.fillStyle="#c52e3f";ctx.beginPath();ctx.moveTo(x+w*.18,y+h*.22);ctx.lineTo(x+w*.08,y-h*.22);ctx.lineTo(x+w*.32,y+h*.12);ctx.fill();
+       ctx.fillStyle="#287fc0";ctx.beginPath();ctx.moveTo(x+w*.82,y+h*.22);ctx.lineTo(x+w*.92,y-h*.22);ctx.lineTo(x+w*.68,y+h*.12);ctx.fill();
+     }
    }
  };
 if(pg.chest){
