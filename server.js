@@ -279,23 +279,29 @@ function generateWorld() {
 }
 const world = generateWorld();
 
-// Larger Noxumbria caverns are carved into the hilly underground.
-for (let cx = 34; cx < W - 20; cx += 70 + Math.floor(Math.random() * 52)) {
-  const cy = 250 + Math.floor(Math.random() * 30);
-  const rx = 13 + Math.floor(Math.random() * 12);
-  const ry = 6 + Math.floor(Math.random() * 7);
+// Noxumbria has a network of short, narrow tunnels with small water pockets.
+// Each tunnel is deliberately much shorter and lower than the old large caverns.
+for (let cx = 16; cx < W - 12; cx += 22 + Math.floor(Math.random() * 18)) {
+  const cy = 238 + Math.floor(Math.random() * 51);
+  const rx = 5 + Math.floor(Math.random() * 5);
+  const ry = 2 + Math.floor(Math.random() * 2);
   for (let y = cy - ry; y <= cy + ry; y++) {
     for (let x = cx - rx; x <= cx + rx; x++) {
-      if (y < noxSurfaceAt(x) + 5 || y >= H - 2 || Math.hypot((x - cx) / rx, (y - cy) / ry) > 1) continue;
-      if (world[y]?.[x] === 37) world[y][x] = 0;
+      const inside = Math.hypot((x - cx) / rx, (y - cy) / ry) <= 1;
+      if (!inside || y < noxSurfaceAt(x) + 7 || y >= H - 2) continue;
+      if (world[y]?.[x] === 37) {
+        // Keep a narrow air passage along the upper half and fill the lower
+        // pocket with red poison water.
+        world[y][x] = y >= cy + 1 ? 38 : 0;
+      }
     }
   }
 }
 
-// Nox poison water has ONE world-generation source row: Y=284.
-// The old Y=217 source is intentionally removed. Water fills only empty cells
-// and flows downward until solid terrain stops it.
-const NOX_WATER_SOURCE_Y = 284;
+// Red poison water has ONE world-generation source row: exactly Y=232.
+// It fills empty columns downward until solid terrain stops it. The short
+// tunnel pockets above also receive red water during world generation.
+const NOX_WATER_SOURCE_Y = 232;
 for (let x = 0; x < W; x++) {
   if (world[NOX_WATER_SOURCE_Y]?.[x] !== 0) continue;
   for (let y = NOX_WATER_SOURCE_Y; y < H - 1; y++) {
@@ -2099,7 +2105,7 @@ io.on("connection", socket => {
     if (
       !validTile(x, y) ||
       ![0, 16, 17].includes(world[y][x]) ||
-      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 32, 34, 36, 37, 38, 39].includes(tile) ||
+      ![1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 32, 34, 35, 36, 37, 38, 39].includes(tile) ||
       structures[`${x},${y}`]
     ) {
       return reply(
