@@ -420,6 +420,10 @@ function itemName(id){return items[id]?.[1]||id}
 function itemPalette(id){
  const v=String(id||"");
  if(/^vesperite_(pick|shovel|axe|hoe|sword|helmet|chest|legs|boots|ingot)$/.test(v)||v==="mace")return ["#07050b","#171020","#281a38","#765b96"];
+ if(v==="graysoul_scythe")return ["#21152f","#59416f","#9a78c4","#b9fff0"];
+ if(v==="horn_quarterstaff")return ["#49301e","#9b7042","#e8d4a8","#fff4d5"];
+ if(v==="death_maul")return ["#17131f","#464052","#8e78ad","#d9c5ff"];
+ if(v==="assassin_kusarigama")return ["#171321","#49345f","#9c6bd0","#c8faff"];
  if(v==="greystone")return ["#353a40","#626a73","#929ba5","#c5cbd1"];
  if(v==="glass")return ["#294a5b","#5c9db7","#b6efff","#e8fbff"];
  if(v==="antitoxin_coating")return ["#244b3c","#4d9a71","#a8e8bd","#efffe9"];
@@ -507,6 +511,34 @@ function pixelPattern(id){
    rect(6,1,5,3,c[3]);rect(3,4,10,7,c[1]);rect(5,11,6,3,c[0]);rect(7,4,3,5,c[2]);rect(4,6,2,3,c[2]);rect(10,6,2,3,c[3]);
  }else if(/_ore$/.test(v)||["coal","diamond","emerald","obsidian","crystal","star_shard"].includes(v)){
    rect(3,3,9,10,c[0]);rect(2,6,3,6,c[1]);rect(6,2,6,3,c[1]);rect(8,5,5,7,c[2]);rect(5,9,5,3,c[3]);
+ }else if(v==="graysoul_scythe"){
+   // Graysoul Scythe: gravewood haft with a sweeping spectral crescent.
+   rect(6,7,2,8,"#38243e");rect(7,8,1,6,"#9b7042");rect(4,13,6,2,"#24182d");
+   rect(7,2,2,2,"#b9fff0");rect(9,1,3,2,"#9a78c4");rect(11,2,3,2,"#59416f");
+   rect(12,4,3,2,"#9a78c4");rect(10,6,4,2,"#b9fff0");rect(7,7,5,2,"#9a78c4");
+   rect(4,8,4,2,"#59416f");rect(3,7,3,2,"#b9fff0");rect(2,5,3,2,"#9a78c4");
+   rect(1,3,3,2,"#59416f");rect(2,1,3,2,"#b9fff0");rect(5,1,2,2,"#9a78c4");
+   rect(7,4,2,4,"#d8fff8");rect(8,5,3,1,"#b9fff0");
+ }else if(v==="horn_quarterstaff"){
+   // Horn Quarterstaff: long carved bone-and-wood pole, capped by twin curling horns.
+   rect(7,3,2,12,"#49301e");rect(6,5,1,8,"#9b7042");rect(9,7,1,6,"#9b7042");
+   rect(5,13,6,2,"#2d1c17");rect(6,11,4,2,"#e8d4a8");
+   rect(4,1,3,3,"#e8d4a8");rect(3,0,2,3,"#fff4d5");rect(2,2,2,3,"#c4a77b");
+   rect(9,1,3,3,"#e8d4a8");rect(11,0,2,3,"#fff4d5");rect(12,2,2,3,"#c4a77b");
+   rect(6,3,5,2,"#fff4d5");rect(7,6,2,2,"#d5b98c");
+ }else if(v==="death_maul"){
+   // Death Maul: oversized dark-metal hammer head with violet runes and a heavy haft.
+   rect(7,6,3,9,"#38243e");rect(8,8,1,6,"#9b7042");rect(6,14,5,2,"#17131f");
+   rect(2,2,12,6,"#17131f");rect(1,3,14,4,"#464052");rect(3,1,10,2,"#8e78ad");
+   rect(2,4,3,2,"#8e78ad");rect(11,4,3,2,"#8e78ad");rect(5,3,6,3,"#d9c5ff");
+   rect(6,4,4,2,"#c8faff");rect(4,6,8,2,"#30253d");rect(1,5,2,2,"#d9c5ff");rect(13,5,2,2,"#d9c5ff");
+ }else if(v==="assassin_kusarigama"){
+   // Assassin Kusarigama: hooked crescent blade linked to a dark chain and wrapped grip.
+   rect(5,8,2,7,"#38243e");rect(4,12,4,2,"#9b7042");rect(6,6,2,3,"#49345f");
+   rect(7,6,2,2,"#9c6bd0");rect(9,4,2,2,"#9c6bd0");rect(11,2,3,2,"#c8faff");
+   rect(12,4,3,2,"#9c6bd0");rect(10,6,3,2,"#49345f");rect(8,7,3,2,"#171321");
+   rect(9,9,2,1,"#c8faff");rect(11,10,2,1,"#9c6bd0");rect(13,11,2,1,"#49345f");
+   rect(2,4,2,2,"#9c6bd0");rect(3,6,2,2,"#49345f");rect(4,8,2,2,"#9c6bd0");
  }else if(v==="mace"){
    // Vesperite Mace: luminous faceted head with a star-core and rune-like highlights.
    rect(7,7,2,8,c[0]);rect(5,5,6,3,c[1]);rect(3,1,10,5,c[1]);rect(5,0,6,2,c[2]);rect(2,3,12,2,c[2]);rect(6,2,4,3,c[3]);rect(4,5,2,2,c[2]);rect(10,5,2,2,c[2]);
@@ -2256,7 +2288,21 @@ if(pg.legs){ctx.fillStyle=armorColor(pg.legs);ctx.fillRect(px+4,py+24,7,6);ctx.f
 if(pg.boots){ctx.fillStyle=armorColor(pg.boots);ctx.fillRect(px+2,py+29,10,3);ctx.fillRect(px+12,py+29,10,3);armorVeins(pg.boots,px+2,py+29,20,3);}
 const isLocal=p.id===myId;
 const held=isLocal?hotbar[selected]?.item:null;
-if(held){const attackPose=isLocal&&performance.now()<swingUntil;ctx.save();if(attackPose){ctx.translate(px+12,py+19);ctx.rotate(dir>0?-0.9:0.9);drawPixelItem(held,dir*13-6,-7,14);}else drawPixelItem(held,px+(dir>0?27:-3),py+15,14);ctx.restore();}
+if(held){
+ const attackPose=isLocal&&performance.now()<swingUntil;
+ const heldSize=held==="death_maul"?25:held==="horn_quarterstaff"?23:held==="graysoul_scythe"?19:held==="assassin_kusarigama"?18:14;
+ ctx.save();
+ if(attackPose){
+   ctx.translate(px+12,py+19);ctx.rotate(dir>0?-0.9:0.9);
+   drawPixelItem(held,dir*(heldSize*.78)-heldSize/2,-heldSize/2,heldSize);
+ }else if(held==="death_maul"||held==="horn_quarterstaff"){
+   // These two weapons are intentionally oversized in the player's hand.
+   drawPixelItem(held,px+(dir>0?18:-18),py+7,heldSize);
+ }else if(held==="graysoul_scythe"||held==="assassin_kusarigama"){
+   drawPixelItem(held,px+(dir>0?24:-12),py+10,heldSize);
+ }else drawPixelItem(held,px+(dir>0?27:-3),py+15,heldSize);
+ ctx.restore();
+}
 ctx.fillStyle="#102033";ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText(p.name||"Explorer",px+12,py-7);
 ctx.globalAlpha=1;
 }
