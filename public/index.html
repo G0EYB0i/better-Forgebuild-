@@ -1806,7 +1806,7 @@ return;
 
 const map={dirt:2,stone:3,grass:1,wall:6,platform:7,wood:8,plank:9,obsidian:15,dark_stone:19,
   copper_ore:4,coal:10,iron_ore:11,gold_ore:12,diamond:13,emerald:14,
-  amethyst:28,crystal:32,torch:34,
+  amethyst:28,crystal:32,greystone:35,torch:34,
   copper_ingot:20,iron_ingot:21,gold_ingot:22,snow:23,sand:24,ice:25,jungle_grass:26,dead_grass:27};
 const tile=map[item];
 if(tile&&stack?.count>0){
@@ -2275,8 +2275,9 @@ if(lightingCtx){
     // Night is a strong outdoor darkness level, comparable to deep underground.
     // Combine it with depth darkness so caves become even darker at night.
     const nightDarkness=worldPhase==="night"?0.78:0;
-    const inNoxumbria=worldY>=209;
-    const darkness=inNoxumbria?0.015:1-(1-depthDarkness)*(1-nightDarkness);
+    // Darkness ends at the Greystone boundary (Y=179). The gap and all of
+    // Noxumbria below it remain fully visible, including during nighttime.
+    const darkness=worldY>=179?0:1-(1-depthDarkness)*(1-nightDarkness);
     if(darkness>0){lx.fillStyle=`rgba(0,0,0,${darkness})`;lx.fillRect(0,py,w,7);}
   }
   lx.globalCompositeOperation="destination-out";
