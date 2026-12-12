@@ -282,9 +282,9 @@ const world = generateWorld();
 
 // Larger Noxumbria caverns are carved into the hilly underground.
 for (let cx = 34; cx < W - 20; cx += 70 + Math.floor(Math.random() * 52)) {
-  const cy = 250 + Math.floor(Math.random() * 30);
+  const cy = 270 + Math.floor(Math.random() * 20);
   const rx = 13 + Math.floor(Math.random() * 12);
-  const ry = 6 + Math.floor(Math.random() * 7);
+  const ry = 8 + Math.floor(Math.random() * 6);
   for (let y = cy - ry; y <= cy + ry; y++) {
     for (let x = cx - rx; x <= cx + rx; x++) {
       if (y < noxSurfaceAt(x) + 5 || y >= H - 2 || Math.hypot((x - cx) / rx, (y - cy) / ry) > 1) continue;
@@ -293,15 +293,16 @@ for (let cx = 34; cx < W - 20; cx += 70 + Math.floor(Math.random() * 52)) {
   }
 }
 
-// Nox poison water starts across the full world width at Y=217.
-// Empty cells become water; each column then flows straight down through air.
-// Any existing solid tile blocks generation and stops that column's flow.
-const NOX_WATER_SOURCE_Y = 217;
-for (let x = 0; x < W; x++) {
-  if (world[NOX_WATER_SOURCE_Y]?.[x] !== 0) continue;
-  for (let y = NOX_WATER_SOURCE_Y; y < H - 1; y++) {
-    if (world[y]?.[x] !== 0) break;
-    world[y][x] = 38;
+// Nox poison-water sources: the original surface source at Y=217 is preserved,
+// and a separate deep-underground source is added at Y=284.
+// Each source fills only empty cells and flows down until solid terrain stops it.
+for (const sourceY of [217, 284]) {
+  for (let x = 0; x < W; x++) {
+    if (world[sourceY]?.[x] !== 0) continue;
+    for (let y = sourceY; y < H - 1; y++) {
+      if (world[y]?.[x] !== 0) break;
+      world[y][x] = 38;
+    }
   }
 }
 
