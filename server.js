@@ -633,7 +633,7 @@ const clamp = (n, a, b) =>
 
 const ITEM_IDS = new Set([
   "grass", "dirt", "stone", "dark_stone", "wood", "plank",
-  "sticks", "fiber", "berries", "rope",
+  "sticks", "gravewood", "gravewood_sticks", "fiber", "berries", "rope",
   "copper_ore", "copper_ingot",
   "iron_ore", "iron_ingot",
   "gold_ore", "gold_ingot",
@@ -641,6 +641,7 @@ const ITEM_IDS = new Set([
   "obsidian", "crystal", "star_shard", "amethyst", "vesperite_ore", "vesperite_ingot", "greystone", "glass", "antitoxin_coating", "fire_res_wood", "nox_ground", "nox_stone", "nox_poison_water", "nox_spore", "ruby_chest",
   "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "ice", "sand", "torch",
   "wood_sword", "wood_pick", "wood_shovel", "mace", "thunder_hammer", "sky_gauntlet", "sky_potion", "shield",
+  "graysoul_scythe", "horn_quarterstaff", "death_maul", "assassin_kusarigama",
   "wood_hoe", "wood_axe",
   "stone_pick", "copper_pick", "iron_pick", "gold_pick", "diamond_pick", "emerald_pick",
   "stone_shovel", "copper_shovel", "iron_shovel", "gold_shovel", "diamond_shovel", "emerald_shovel",
@@ -938,7 +939,7 @@ for (let x = 5; x < W - 5; x += 12 + Math.floor(Math.random() * 15)) {
   if (world[noxY]?.[x] !== 36) continue;
   const tree = createTree(x, noxY, 3);
   tree.type = Math.random() < 0.5 ? "nox_red" : "nox_blue";
-  tree.woodItem = "fire_res_wood";
+  tree.woodItem = "gravewood";
   trees.push(tree);
 }
 generateBerryBushes();
@@ -1001,7 +1002,16 @@ setInterval(() => {
       if (safe) a.x = clamp(nextX, 1, W * TILE - 25);
       else a.direction *= -1;
     }
-    a.y = animalGroundY(a);
+    const groundY = animalGroundY(a);
+    if (!Number.isFinite(a.vy)) a.vy = 0;
+    if (a.y < groundY || a.vy < 0) {
+      a.vy = Math.min(620, a.vy + 95);
+      a.y += a.vy * 0.1;
+      if (a.y >= groundY) { a.y = groundY; a.vy = 0; }
+    } else {
+      a.y = groundY;
+      a.vy = 0;
+    }
   }
   io.emit("animalUpdate", animals);
 }, 100);
@@ -2417,25 +2427,27 @@ io.on("connection", socket => {
     const me = players[socket.id];
     if (!me || !p) return;
     const now = Date.now();
-    const selectedForCooldown = me.hotbar?.[Number(p.slot)]?.item;
-    const attackCooldown = selectedForCooldown === "mace" ? 2000 : selectedForCooldown === "thunder_hammer" ? 10000 : 420;
-    if (now - (me.lastAttackAt || 0) < attackCooldown) return;
     const slot = Number(p.slot);
-    if (!Number.isInteger(slot) || slot < 0 || slot >= 8) return;
+    if (!Number.isInteger(slot) || slot < 0 || slot >= 9) return;
     const selectedItem = me.hotbar?.[slot]?.item;
     const swords = ["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword","vesperite_sword"];
-    const weapons = [...swords,"mace","thunder_hammer","sky_gauntlet"];
+    const weapons = [...swords,"mace","thunder_hammer","sky_gauntlet","graysoul_scythe","horn_quarterstaff","death_maul","assassin_kusarigama"];
     if (!weapons.includes(selectedItem)) return;
+    const cooldowns = {horn_quarterstaff:3000,death_maul:30000,graysoul_scythe:850,assassin_kusarigama:420,mace:2000,thunder_hammer:10000};
+    const cooldown = cooldowns[selectedItem] || 420;
+    me.weaponCooldowns ||= {};
+    if (now - (me.weaponCooldowns[selectedItem] || 0) < cooldown) return;
+    me.weaponCooldowns[selectedItem] = now;
     me.lastAttackAt = now;
     const facing = Number(p.facing) < 0 ? -1 : 1;
     const ox = me.x + 12, oy = me.y + 15;
-    const damageMap = {wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:19,diamond_sword:22,emerald_sword:26,vesperite_sword:34,mace:12,thunder_hammer:22,sky_gauntlet:18};
+    const damageMap = {wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:19,diamond_sword:22,emerald_sword:26,vesperite_sword:34,mace:12,thunder_hammer:22,sky_gauntlet:18,graysoul_scythe:16,horn_quarterstaff:7,death_maul:20,assassin_kusarigama:16};
     let damage = damageMap[selectedItem] || 8;
     if (selectedItem === "mace") {
       const fallSpeed = Math.max(0, Number(me.vy) || 0);
       damage = Math.min(65, damage + Math.floor(fallSpeed / 22));
     }
-    const radius = selectedItem === "thunder_hammer" ? 150 : 128;
+    const radius = selectedItem === "thunder_hammer" ? 150 : selectedItem === "graysoul_scythe" ? 145 : 128;
     let hit = false;
     for (const target of Object.values(players)) {
       if (!target || target.id === socket.id) continue;
@@ -2448,6 +2460,10 @@ io.on("connection", socket => {
         target.stunnedUntil = now + 1800;
         io.emit("playerStun", {id:target.id, until:target.stunnedUntil});
       }
+      if (selectedItem === "graysoul_scythe") {
+        target.vy = -560; target.vx += facing * 95; target.onGround = false;
+        io.emit("playerMove", target);
+      }
       hit = true;
     }
     for (const animal of [...animals]) {
@@ -2455,10 +2471,9 @@ io.on("connection", socket => {
       const animalDx = animal.x + 12 - ox, animalDy = animal.y + 12 - oy;
       const animalInRange = selectedItem === "thunder_hammer" ? Math.abs(animalDx) <= 210 && Math.abs(animalDy) <= 62 : Math.hypot(animalDx, animalDy) <= radius;
       if (!animalInRange) continue;
-      let animalDamage = damage;
-      if (selectedItem === "mace") animalDamage = damage;
-      animal.hp -= animalDamage;
+      animal.hp -= damage;
       if (selectedItem === "thunder_hammer") { animal.stunnedUntil = now + 1800; animal.direction = 0; }
+      if (selectedItem === "graysoul_scythe") { animal.vy = -560; animal.stunnedUntil = now + 700; animal.direction = facing; }
       hit = true;
       if (animal.hp <= 0) {
         const products = animal.type === "pig" ? [["pork",2 + Math.floor(Math.random()*2)]] : animal.type === "sheep" ? [["wool",1 + Math.floor(Math.random()*2)],["mutton",1 + Math.floor(Math.random()*2)]] : [["leather",1 + Math.floor(Math.random()*2)],["horn",1],["beef",2 + Math.floor(Math.random()*2)]];
@@ -2466,13 +2481,53 @@ io.on("connection", socket => {
         animals.splice(animals.indexOf(animal),1); io.emit("animalRemove",animal.id);
       }
     }
+    if (selectedItem === "graysoul_scythe" && hit) {
+      me.hp = Math.min(100, (Number(me.hp) || 100) + 8);
+      socket.emit("playerHealth", {id:socket.id,hp:me.hp});
+    }
     if (selectedItem === "mace" && hit) {
-      me.vy = -390;
-      me.vx += facing * 115;
-      me.onGround = false;
+      me.vy = -390; me.vx += facing * 115; me.onGround = false;
       socket.emit("combat:rebound", {vx:me.vx,vy:me.vy});
     }
-    socket.emit("attackResult", {hit, weapon:selectedItem, damage, shockwave:selectedItem === "thunder_hammer"});
+    socket.emit("attackResult", {hit, weapon:selectedItem, damage, shockwave:selectedItem === "thunder_hammer", healed:selectedItem === "graysoul_scythe" && hit ? 8 : 0});
+  });
+
+  socket.on("kusarigama:throw", payload => {
+    const me = players[socket.id];
+    if (!me || !payload) return;
+    const slot = Number(payload.slot);
+    if (!Number.isInteger(slot) || slot < 0 || slot >= 9 || me.hotbar?.[slot]?.item !== "assassin_kusarigama") return;
+    const now = Date.now();
+    if (now - (me.lastKusarigamaThrowAt || 0) < 6500) return;
+    me.lastKusarigamaThrowAt = now;
+    const facing = Number(payload.facing) < 0 ? -1 : 1;
+    const ox = me.x + 12, oy = me.y + 15, maxRange = 7 * TILE;
+    let targetPlayer = null, targetAnimal = null, best = Infinity;
+    for (const target of Object.values(players)) {
+      if (!target || target.id === socket.id) continue;
+      const dx = target.x + 12 - ox, dy = target.y + 15 - oy;
+      const along = dx * facing;
+      if (along < 0 || along > maxRange || Math.abs(dy) > 34 || Math.abs(dy) + along * 0.12 > 45) continue;
+      if (along < best) { best = along; targetPlayer = target; targetAnimal = null; }
+    }
+    for (const animal of animals) {
+      const dx = animal.x + 12 - ox, dy = animal.y + 12 - oy;
+      const along = dx * facing;
+      if (along < 0 || along > maxRange || Math.abs(dy) > 34 || along >= best) continue;
+      best = along; targetAnimal = animal; targetPlayer = null;
+    }
+    if (targetPlayer) {
+      targetPlayer.stunnedUntil = now + 4000;
+      targetPlayer.vx = 0; targetPlayer.vy = 0;
+      io.emit("playerStun", {id:targetPlayer.id, until:targetPlayer.stunnedUntil});
+      io.emit("playerMove", targetPlayer);
+      socket.emit("kusarigama:result", {hit:true,target:"player"});
+    } else if (targetAnimal) {
+      targetAnimal.stunnedUntil = now + 4000;
+      targetAnimal.direction = 0;
+      io.emit("animalUpdate", animals);
+      socket.emit("kusarigama:result", {hit:true,target:"animal"});
+    } else socket.emit("kusarigama:result", {hit:false});
   });
 
   socket.on("combat:ability", payload => {
