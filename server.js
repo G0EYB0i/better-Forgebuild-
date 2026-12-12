@@ -242,8 +242,7 @@ function generateWorld() {
     Array.from({ length: W }, (_, x) => {
       const surface = surfaceAt(x);
       const biome = biomeAt(x);
-      // Five Ultra Chromium rows (Y=174..178), then exactly 30 empty rows (179..208).
-      // The former unbreakable barrier row is now breakable Ultra Chromium.
+      // Five Greystone rows (Y=174..178), then exactly 30 empty rows (179..208).
       if (y >= 179 && y < 209) return 0;
       if (y >= 209) {
         const noxSurface = noxSurfaceAt(x);
@@ -633,7 +632,7 @@ const ITEM_IDS = new Set([
   "iron_ore", "iron_ingot",
   "gold_ore", "gold_ingot",
   "coal", "diamond", "emerald",
-  "obsidian", "crystal", "star_shard", "amethyst", "vesperite_ore", "vesperite_ingot", "ultra_chromium", "mollia", "chroma_ingot", "fire_res_wood", "nox_ground", "nox_stone", "nox_poison_water", "nox_spore", "ruby_chest",
+  "obsidian", "crystal", "star_shard", "amethyst", "vesperite_ore", "vesperite_ingot", "greystone", "glass", "antitoxin_coating", "fire_res_wood", "nox_ground", "nox_stone", "nox_poison_water", "nox_spore", "ruby_chest",
   "leather", "gel", "pork", "wool", "mutton", "beef", "horn", "snow", "ice", "sand", "torch",
   "wood_sword", "wood_pick", "wood_shovel", "mace", "thunder_hammer", "sky_gauntlet", "sky_potion", "shield",
   "wood_hoe", "wood_axe",
@@ -647,8 +646,6 @@ const ITEM_IDS = new Set([
   "wood_boots",
   "vesperite_pick", "vesperite_shovel", "vesperite_axe", "vesperite_hoe", "vesperite_sword",
   "vesperite_helmet", "vesperite_chest", "vesperite_legs", "vesperite_boots",
-  "chroma_pick", "chroma_shovel", "chroma_axe", "chroma_hoe", "chroma_sword",
-  "chroma_helmet", "chroma_chest", "chroma_legs", "chroma_boots",
   "iron_helmet", "iron_chest", "iron_legs",
   "iron_boots",
   "gold_helmet", "gold_chest", "gold_legs",
@@ -668,14 +665,13 @@ function resolveGiveItem(raw) {
   let key = String(raw || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   key = key.replace(/vestpirtie|vespirtie|vespertite/g, "vesperite").replace(/[\s-]+/g, "_");
   const aliases = {
-    vesperite_pickaxe: "vesperite_pick", chroma_pickaxe: "chroma_pick",
-    vesperite_chestplate: "vesperite_chest", chroma_chestplate: "chroma_chest",
-    vesperite_leggings: "vesperite_legs", chroma_leggings: "chroma_legs",
-    vesperite_helmet: "vesperite_helmet", chroma_helmet: "chroma_helmet",
-    vesperite_boots: "vesperite_boots", chroma_boots: "chroma_boots",
+    vesperite_pickaxe: "vesperite_pick",
+    vesperite_chestplate: "vesperite_chest",
+    vesperite_leggings: "vesperite_legs",
+    vesperite_helmet: "vesperite_helmet",
+    vesperite_boots: "vesperite_boots",
     vesperite_mace: "mace", vesperite_ore: "vesperite_ore",
-    vesperite_ingot: "vesperite_ingot", chroma_ingot: "chroma_ingot",
-    chroma_sword: "chroma_sword", vesperite_sword: "vesperite_sword"
+    vesperite_ingot: "vesperite_ingot", vesperite_sword: "vesperite_sword"
   };
   return aliases[key] || key;
 }
@@ -1214,7 +1210,7 @@ io.on("connection", socket => {
       "iron",
       "gold",
       "diamond",
-      "emerald", "vesperite", "chroma"
+      "emerald", "vesperite"
     ]);
 
     const gearValue = slot => {
@@ -1251,6 +1247,7 @@ io.on("connection", socket => {
       flying: false,
       noclip: false,
       noxumbriaDiscovered: saved.noxumbriaDiscovered === true,
+      noxCoated: saved.noxCoated === true,
       crownEquipped: admin && (savedGear.crown === "admin_crown" || saved.crownEquipped === true),
       gear: {
         helmet: gearValue("helmet"),
@@ -1597,6 +1594,28 @@ io.on("connection", socket => {
     me.hotbar = cleanSlots(value, 9);
   });
 
+  // Antitoxin is consumed once and permanently coats the player until death.
+  socket.on("antitoxin:apply", payload => {
+    const me = players[socket.id];
+    const slot = Math.floor(Number(payload?.slot));
+    if (!me || !Number.isInteger(slot) || slot < 0 || slot >= 9) return;
+    const held = me.hotbar?.[slot];
+    if (!held || held.item !== "antitoxin_coating" || me.noxCoated) {
+      socket.emit("antitoxin:result", { ok: false, hotbar: me?.hotbar || [], coated: me?.noxCoated === true, message: me?.noxCoated ? "Your Antitoxin Coating is already active." : "You need an Antitoxin Coating in that hotbar slot." });
+      return;
+    }
+    held.count--;
+    if (held.count <= 0) me.hotbar[slot] = null;
+    me.noxCoated = true;
+    const account = accounts[socket.accountKey];
+    if (account) {
+      account.state = { ...(account.state || {}), hotbar: cleanSlots(me.hotbar, 9), noxCoated: true };
+      saveAccounts();
+    }
+    socket.emit("antitoxin:result", { ok: true, hotbar: me.hotbar, coated: true, message: "Antitoxin Coating applied. You can safely breathe in Noxumbria." });
+    io.emit("playerMove", me);
+  });
+
   // ----------------------------------------------------
   // PLAYER MOVEMENT
   // ----------------------------------------------------
@@ -1619,7 +1638,7 @@ io.on("connection", socket => {
 
     me.facing = p.facing < 0 ? -1 : 1;
     if (p.gear && typeof p.gear === "object") {
-      const validTiers = "wood|iron|gold|diamond|emerald|vesperite|chroma";
+      const validTiers = "wood|iron|gold|diamond|emerald|vesperite";
       for (const slot of ["helmet", "chest", "legs", "boots"]) {
         const item = p.gear[slot];
         me.gear[slot] = typeof item === "string" && new RegExp(`^(?:${validTiers})_${slot}$`).test(item) ? item : null;
@@ -1676,7 +1695,6 @@ io.on("connection", socket => {
       diamond_pick: 5,
       emerald_pick: 6,
       vesperite_pick: 7,
-      chroma_pick: 8
     };
 
     const tier = tiers[tool] || 0;
@@ -1700,7 +1718,7 @@ io.on("connection", socket => {
 
     if (tile === 19 && tier < 4) return;
     if ((tile === 18 || tile === 33) && tier < 6) return;
-    if (tile === 35 && tool !== "vesperite_pick" && tool !== "chroma_pick") return;
+    if (tile === 35 && tool !== "vesperite_pick") return;
 
     const correctTier =
       !required || tier >= required;
@@ -1738,7 +1756,7 @@ io.on("connection", socket => {
       24: "sand",
       25: "ice",
       34: "torch",
-      35: "ultra_chromium",
+      35: "greystone",
       36: "nox_ground",
       37: "nox_stone",
       38: "nox_poison_water",
@@ -1791,7 +1809,7 @@ io.on("connection", socket => {
     if (
       !me ||
       !Number.isInteger(slot) ||
-      !["emerald_pick", "vesperite_pick", "chroma_pick"].includes(me.hotbar?.[slot]?.item)
+      !["emerald_pick", "vesperite_pick"].includes(me.hotbar?.[slot]?.item)
     ) {
       return;
     }
@@ -2213,7 +2231,6 @@ io.on("connection", socket => {
         "build_table",
         "workbench",
         "smelter",
-        "mollia",
         "lantern"
       ].includes(p.kind)
     ) {
@@ -2274,7 +2291,7 @@ io.on("connection", socket => {
   // Each equipped armor piece contributes damage resistance. Higher tiers
   // protect more, and the total armor contribution is capped at 60%.
   function playerDamageReduction(target) {
-    const tierReduction = { wood: 0.05, iron: 0.09, gold: 0.11, diamond: 0.14, emerald: 0.16, vesperite: 0.22, chroma: 0.30, ruby: 0.20 };
+    const tierReduction = { wood: 0.05, iron: 0.09, gold: 0.11, diamond: 0.14, emerald: 0.16, vesperite: 0.22, ruby: 0.20 };
     let armorReduction = 0;
     for (const slot of ["helmet", "chest", "legs", "boots"]) {
       const item = target.gear?.[slot];
@@ -2316,6 +2333,7 @@ io.on("connection", socket => {
       target.hotbar = Array(9).fill(null);
       target.gear = { helmet:null, chest:null, legs:null, boots:null, shield:null, crown:target.gear?.crown || null };
       target.crownEquipped = target.gear.crown === "admin_crown";
+      target.noxCoated = false;
       for (const stack of loot) {
         if (stack.item === "ruby_chest" && !protectedRuby) continue;
         const d = makeDrop(target.x + 12, target.y + 15, stack.item, stack.count, target.id);
@@ -2349,7 +2367,8 @@ io.on("connection", socket => {
           heldStack: null,
           x: target.x,
           y: target.y,
-          crownEquipped: target.crownEquipped
+          crownEquipped: target.crownEquipped,
+          noxCoated: false
         };
         saveAccounts();
       }
@@ -2360,7 +2379,7 @@ io.on("connection", socket => {
   }
 
   // Noxumbria entry is permanently recorded per account. Its atmosphere is
-  // lethal without a complete Chrōma set; red poison water damages everyone.
+  // hazardous without an applied Antitoxin Coating; red poison water still damages everyone.
   socket.on("noxumbria:hazard", () => {
     const me = players[socket.id];
     if (!me || me.y < 209 * TILE) return;
@@ -2373,8 +2392,7 @@ io.on("connection", socket => {
       }
       socket.emit("noxumbria:discovered", { discovered: true });
     }
-    const fullChroma = ["helmet", "chest", "legs", "boots"].every(slot => me.gear?.[slot] === `chroma_${slot}`);
-    if (!fullChroma) {
+    if (!me.noxCoated) {
       if (Date.now() - (me.lastNoxBurnAt || 0) >= 900) {
         me.lastNoxBurnAt = Date.now();
         damagePlayer(me, 1000);
@@ -2399,13 +2417,13 @@ io.on("connection", socket => {
     const slot = Number(p.slot);
     if (!Number.isInteger(slot) || slot < 0 || slot >= 8) return;
     const selectedItem = me.hotbar?.[slot]?.item;
-    const swords = ["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword","vesperite_sword","chroma_sword"];
+    const swords = ["wood_sword","copper_sword","iron_sword","gold_sword","diamond_sword","emerald_sword","vesperite_sword"];
     const weapons = [...swords,"mace","thunder_hammer","sky_gauntlet"];
     if (!weapons.includes(selectedItem)) return;
     me.lastAttackAt = now;
     const facing = Number(p.facing) < 0 ? -1 : 1;
     const ox = me.x + 12, oy = me.y + 15;
-    const damageMap = {wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:19,diamond_sword:22,emerald_sword:26,vesperite_sword:34,chroma_sword:45,mace:12,thunder_hammer:22,sky_gauntlet:18};
+    const damageMap = {wood_sword:8,copper_sword:12,iron_sword:16,gold_sword:19,diamond_sword:22,emerald_sword:26,vesperite_sword:34,mace:12,thunder_hammer:22,sky_gauntlet:18};
     let damage = damageMap[selectedItem] || 8;
     if (selectedItem === "mace") {
       const fallSpeed = Math.max(0, Number(me.vy) || 0);
@@ -2581,7 +2599,7 @@ io.on("connection", socket => {
           (slot === "chest" && key === "ant_king" && v === "ruby_chest")
             ? "ruby_chest"
             : (typeof v === "string" &&
-              /^(wood|iron|gold|diamond|emerald|vesperite|chroma)_(helmet|chest|legs|boots)$/.test(v) &&
+              /^(wood|iron|gold|diamond|emerald|vesperite)_(helmet|chest|legs|boots)$/.test(v) &&
               v.endsWith("_" + slot) ? v : null);
       }
     }
@@ -2621,6 +2639,7 @@ io.on("connection", socket => {
 
       crownEquipped: isAdminAccount(key) && gear.crown === "admin_crown",
       noxumbriaDiscovered: me?.noxumbriaDiscovered === true || accounts[key].state?.noxumbriaDiscovered === true,
+      noxCoated: me?.noxCoated === true || state.noxCoated === true,
 
       x: me
         ? me.x
