@@ -512,39 +512,75 @@ function pixelPattern(id){
  }else if(/_ore$/.test(v)||["coal","diamond","emerald","obsidian","crystal","star_shard"].includes(v)){
    rect(3,3,9,10,c[0]);rect(2,6,3,6,c[1]);rect(6,2,6,3,c[1]);rect(8,5,5,7,c[2]);rect(5,9,5,3,c[3]);
   }else if(v==="graysoul_scythe"){
-   // Inventory icon: unmistakable hooked crescent blade, luminous inner edge, and wrapped Gravewood shaft.
-   rect(7,8,2,7,"#38243e");rect(8,10,1,5,"#9b7042");rect(6,14,4,1,"#24182d");
-   rect(5,7,5,2,"#38243e");rect(4,5,3,3,"#59416f");rect(2,3,4,3,"#9a78c4");
-   rect(1,1,4,3,"#59416f");rect(2,0,3,2,"#b9fff0");rect(5,1,3,2,"#9a78c4");
-   rect(8,2,3,2,"#59416f");rect(10,3,3,2,"#9a78c4");rect(11,5,3,2,"#59416f");
-   rect(10,7,4,2,"#9a78c4");rect(8,8,5,2,"#59416f");rect(6,9,5,2,"#21152f");
-   rect(3,2,2,2,"#b9fff0");rect(6,2,2,2,"#b9fff0");rect(9,4,2,2,"#b9fff0");
-   rect(12,6,2,2,"#b9fff0");rect(10,9,2,1,"#b9fff0");rect(7,11,2,2,"#c18a50");
- }else if(v==="horn_quarterstaff"){
-   // Inventory icon: long upright staff with a clearly visible pair of ivory horns at its crown.
-   rect(7,4,2,11,"#49301e");rect(6,6,1,8,"#9b7042");rect(9,8,1,6,"#9b7042");
-   rect(6,14,4,2,"#2d1c17");rect(7,12,2,2,"#e8d4a8");rect(6,9,4,2,"#49301e");
-   rect(5,3,6,2,"#e8d4a8");rect(4,2,3,3,"#fff4d5");rect(3,0,3,3,"#e8d4a8");
-   rect(2,0,2,2,"#fff4d5");rect(2,2,2,3,"#c4a77b");rect(3,4,3,2,"#e8d4a8");
-   rect(9,2,3,3,"#fff4d5");rect(11,0,3,3,"#e8d4a8");rect(13,0,2,2,"#fff4d5");
-   rect(12,2,2,3,"#c4a77b");rect(10,4,3,2,"#e8d4a8");rect(7,5,2,2,"#fff4d5");
-   rect(6,7,1,2,"#d5b98c");rect(9,7,1,2,"#d5b98c");
- }else if(v==="death_maul"){
-   // Inventory icon: broad two-sided hammer head, central violet rune, and a long reinforced handle.
-   rect(7,7,2,8,"#38243e");rect(8,9,1,5,"#9b7042");rect(6,14,4,2,"#17131f");
-   rect(2,2,12,6,"#17131f");rect(1,3,14,4,"#464052");rect(3,1,10,2,"#8e78ad");
-   rect(0,4,3,3,"#17131f");rect(13,4,3,3,"#17131f");rect(1,3,2,1,"#d9c5ff");
-   rect(13,3,2,1,"#d9c5ff");rect(3,3,10,4,"#464052");rect(5,2,6,1,"#c8faff");
-   rect(5,4,6,2,"#8e78ad");rect(6,4,4,2,"#d9c5ff");rect(7,4,2,2,"#c8faff");
-   rect(3,7,3,1,"#17131f");rect(11,7,3,1,"#17131f");rect(7,8,2,2,"#8e78ad");
- }else if(v==="assassin_kusarigama"){
-   // Inventory icon: hooked sickle blade, visible chain links, and wrapped short grip.
-   rect(5,9,2,6,"#38243e");rect(4,13,4,2,"#9b7042");rect(6,7,2,3,"#49345f");
-   rect(7,5,3,2,"#49345f");rect(9,3,3,2,"#9c6bd0");rect(11,1,4,2,"#c8faff");
-   rect(13,3,3,2,"#9c6bd0");rect(12,5,3,2,"#49345f");rect(10,7,4,2,"#171321");
-   rect(8,8,4,2,"#9c6bd0");rect(7,6,2,2,"#c8faff");rect(10,4,2,1,"#c8faff");
-   rect(2,4,2,2,"#9c6bd0");rect(3,6,2,2,"#49345f");rect(2,8,2,2,"#9c6bd0");
-   rect(4,9,2,2,"#49345f");rect(3,11,2,2,"#9c6bd0");rect(6,11,1,1,"#c8faff");
+   // 32x32 inventory sprite: long Gravewood haft and a broad, hooked spectral crescent.
+   // Haft, pommel and leather wraps.
+   rect(13,13,4,16,"#21152f");rect(14,14,2,13,"#8b5a35");
+   rect(12,18,6,2,"#38243e");rect(13,22,5,2,"#38243e");rect(12,27,6,2,"#59416f");
+   rect(11,29,8,2,"#21152f");rect(14,11,3,4,"#c18a50");
+   // Crescent body curls from the haft into a hooked blade.
+   rect(9,10,9,4,"#21152f");rect(6,7,8,5,"#38243e");rect(4,4,7,5,"#59416f");
+   rect(5,2,7,4,"#9a78c4");rect(9,1,7,4,"#59416f");rect(14,2,7,4,"#38243e");
+   rect(19,4,6,4,"#59416f");rect(23,7,5,4,"#9a78c4");rect(25,11,5,4,"#59416f");
+   rect(23,15,6,4,"#38243e");rect(19,18,7,3,"#21152f");rect(16,17,7,3,"#59416f");
+   // Bright mint cutting edge and spectral glints.
+   rect(7,3,4,2,"#b9fff0");rect(12,2,5,2,"#b9fff0");rect(18,4,5,2,"#b9fff0");
+   rect(23,8,4,2,"#b9fff0");rect(26,12,3,2,"#b9fff0");rect(23,16,4,2,"#9fffea");
+   rect(4,5,3,2,"#c7fff5");rect(10,8,3,2,"#c7fff5");rect(17,7,3,2,"#9a78c4");
+   rect(20,12,3,2,"#9a78c4");rect(16,20,3,2,"#9a78c4");rect(12,24,2,2,"#c18a50");
+  }else if(v==="horn_quarterstaff"){
+   // 32x32 inventory sprite: full upright Gravewood staff with two large ivory horns.
+   rect(14,5,5,25,"#382416");rect(15,6,2,22,"#a87543");rect(13,10,7,2,"#49301e");
+   rect(13,17,7,2,"#49301e");rect(14,23,5,2,"#49301e");rect(12,29,9,2,"#211710");
+   rect(14,3,6,5,"#e8d4a8");rect(13,4,8,3,"#fff4d5");
+   // Left horn curves outward then up to a pointed tip.
+   rect(12,4,4,4,"#d8c29a");rect(9,2,5,5,"#e8d4a8");rect(7,1,5,4,"#fff4d5");
+   rect(5,0,5,4,"#e8d4a8");rect(4,0,3,2,"#fff4d5");rect(8,4,4,3,"#c4a77b");
+   // Right horn mirrors the left, with shaded underside.
+   rect(18,4,4,4,"#d8c29a");rect(20,2,5,5,"#e8d4a8");rect(23,1,5,4,"#fff4d5");
+   rect(26,0,5,4,"#e8d4a8");rect(28,0,3,2,"#fff4d5");rect(20,4,4,3,"#c4a77b");
+   // Horn roots, bindings and carved shaft details.
+   rect(12,7,9,3,"#49301e");rect(13,8,7,2,"#e8d4a8");rect(13,12,7,2,"#c18a50");
+   rect(14,14,5,2,"#e8d4a8");rect(14,20,5,2,"#c18a50");rect(15,25,3,2,"#e8d4a8");
+  }else if(v==="death_maul"){
+   // 32x32 inventory sprite: oversized double-faced forged maul with a luminous violet core.
+   rect(14,11,5,19,"#17131f");rect(15,12,3,16,"#80604a");
+   rect(13,17,7,2,"#292333");rect(13,23,7,2,"#292333");rect(12,29,9,2,"#17131f");
+   // Massive hammer head, beveled caps and dark metal frame.
+   rect(3,4,26,12,"#17131f");rect(1,6,30,8,"#292333");
+   rect(4,3,24,3,"#8e78ad");rect(5,2,22,2,"#464052");
+   rect(0,8,5,6,"#17131f");rect(27,8,5,6,"#17131f");
+   rect(2,7,4,2,"#b8a2d8");rect(26,7,4,2,"#b8a2d8");
+   rect(4,13,24,3,"#0e0b14");rect(6,15,20,2,"#464052");
+   // Violet inset, rune-shaped core and bright highlights.
+   rect(10,5,12,9,"#59416f");rect(12,6,8,7,"#8e78ad");
+   rect(14,6,4,7,"#d9c5ff");rect(12,8,8,3,"#c18cff");
+   rect(15,7,3,5,"#f0ddff");rect(14,9,5,2,"#b65cff");
+   rect(8,7,3,4,"#765b96");rect(21,7,3,4,"#765b96");
+   rect(5,5,3,2,"#d9c5ff");rect(24,5,3,2,"#d9c5ff");
+   rect(11,14,2,2,"#b9fff0");rect(20,14,2,2,"#b9fff0");
+  }else if(v==="assassin_kusarigama"){
+   // 32x32 inventory sprite: hooked sickle, wrapped grip and a clearly linked trailing chain.
+   // Grip angled down-left.
+   rect(11,16,5,13,"#171321");rect(12,17,3,10,"#8b5a35");
+   rect(10,26,7,3,"#49345f");rect(10,29,8,2,"#171321");
+   rect(10,18,6,2,"#9c6bd0");rect(11,22,5,2,"#9c6bd0");
+   // Sickle spine curls up and right into a hooked blade.
+   rect(13,13,6,5,"#171321");rect(16,10,6,5,"#49345f");
+   rect(19,7,6,5,"#49345f");rect(22,4,6,5,"#9c6bd0");
+   rect(25,2,6,5,"#49345f");rect(27,1,4,3,"#c8faff");
+   rect(28,4,4,5,"#9c6bd0");rect(26,8,5,5,"#49345f");
+   rect(23,11,6,4,"#171321");rect(19,13,7,3,"#49345f");
+   // Bright sharpened inner edge.
+   rect(29,2,3,2,"#e8ffff");rect(29,5,3,3,"#c8faff");
+   rect(27,9,3,3,"#c8faff");rect(24,12,4,2,"#c8faff");
+   rect(20,14,4,2,"#9c6bd0");
+   // Heavy chain links, separate from the blade silhouette.
+   rect(4,6,4,4,"#171321");rect(5,7,2,2,"#c8faff");
+   rect(6,10,4,4,"#49345f");rect(7,11,2,2,"#c8faff");
+   rect(7,14,4,4,"#171321");rect(8,15,2,2,"#c8faff");
+   rect(5,18,4,4,"#49345f");rect(6,19,2,2,"#c8faff");
+   rect(2,22,4,4,"#171321");rect(3,23,2,2,"#c8faff");
+   rect(1,27,4,3,"#9c6bd0");rect(2,28,2,1,"#c8faff");
 }else if(v==="mace"){
    // Vesperite Mace: luminous faceted head with a star-core and rune-like highlights.
    rect(7,7,2,8,c[0]);rect(5,5,6,3,c[1]);rect(3,1,10,5,c[1]);rect(5,0,6,2,c[2]);rect(2,3,12,2,c[2]);rect(6,2,4,3,c[3]);rect(4,5,2,2,c[2]);rect(10,5,2,2,c[2]);
@@ -576,12 +612,13 @@ function pixelPattern(id){
    rect(7,8,2,1,seam);rect(9,9,1,2,seam);
    rect(5,6,1,2,seam);rect(4,8,2,1,seam);
  }
- return `<svg class="pixel-item" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">${r}</svg>`;
+ const largeSprite=["graysoul_scythe","horn_quarterstaff","death_maul","assassin_kusarigama"].includes(v);
+ return `<svg class="pixel-item" viewBox="0 0 ${largeSprite?32:16} ${largeSprite?32:16}" aria-hidden="true" shape-rendering="crispEdges">${r}</svg>`;
 }
 function itemIcon(id){return id==="build_table"?"<span class=\"build-table-icon\"></span>":pixelPattern(id)}
 function drawPixelItem(id,x,y,size=16){
  // Draw the exact same pixel rectangles used by the hotbar SVG icon.
- const svg=pixelPattern(id),unit=size/16;
+ const svg=pixelPattern(id),unit=size/(/[\" ]viewBox="0 0 32 32/.test(svg)?32:16);
  const rects=svg.matchAll(/<rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)" fill="([^"]+)"\s*\/>/g);
  let drew=false;
  for(const m of rects){ctx.fillStyle=m[5];ctx.fillRect(x+Number(m[1])*unit,y+Number(m[2])*unit,Number(m[3])*unit,Number(m[4])*unit);drew=true;}
